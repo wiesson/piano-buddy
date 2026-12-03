@@ -89,6 +89,37 @@ describe('Stück teilen per Link', () => {
     expect(Array.from(long.title).every((c) => c === '🎹')).toBe(true)
   })
 
+  it('lehnt einen Titel mit kaputtem UTF-8 ab, statt Ersatzzeichen zu zeigen', () => {
+    const bytes = new Uint8Array([1, 90, 3, 0x41, 0xff, 0x42, 1, 0, 60, 48, 80])
+    expect(() => decodePieceBytes(bytes)).toThrow(expect.objectContaining({ code: 'invalid' }))
+  })
+
+  it('entfernt Steuer- und BiDi-Zeichen aus dem Titel eines gebauten Links', () => {
+    const title = new TextEncoder().encode('Lied\u202Etxt.exe\nZeile\u2066zwei\u0007')
+    const bytes = new Uint8Array([1, 90, title.length, ...title, 1, 0, 60, 48, 80])
+    expect(decodePieceBytes(bytes).title).toBe('Liedtxt.exe Zeilezwei')
+  })
+
+  it('schreibt Steuer- und BiDi-Zeichen gar nicht erst in den Link', async () => {
+    const back = await decodePiece(await encodePiece({ ...piece, title: '  Morgen\t\u202Egrau\r\n ' }))
+    expect(back.title).toBe('Morgen grau')
+  })
+
+  it('behält Emoji-Folgen mit ZWJ und schneidet am 80. Zeichen kein Emoji entzwei', async () => {
+    const zwj = await decodePiece(await encodePiece({ ...piece, title: '👩‍💻 Nachtschicht' }))
+    expect(zwj.title).toBe('👩‍💻 Nachtschicht')
+    const edge = await decodePiece(await encodePiece({ ...piece, title: 'a'.repeat(79) + '🎹b' }))
+    expect(edge.title).toBe('a'.repeat(79) + '🎹')
+  })
+
+  it('lehnt einen gebauten Link mit mehr als 80 Zeichen Titel ab', () => {
+    const title = new TextEncoder().encode('a'.repeat(81))
+    const bytes = new Uint8Array([1, 90, title.length, ...title, 1, 0, 60, 48, 80])
+    expect(() => decodePieceBytes(bytes)).toThrow(expect.objectContaining({ code: 'invalid' }))
+    const ok = new TextEncoder().encode('a'.repeat(80))
+    expect(decodePieceBytes(new Uint8Array([1, 90, ok.length, ...ok, 1, 0, 60, 48, 80])).title).toHaveLength(80)
+  })
+
   it('hält ein Stück mit 200 Noten unter 1200 Zeichen', async () => {
     const notes = Array.from({ length: 200 }, (_, i) => ({ midi: 60 + (i % 8), beat: i / 2, dur: 0.45, velocity: 60 + (i % 30), hand: 'R' as const }))
     expect((await encodePiece({ title: 'Lang', bpm: 90, notes })).length).toBeLessThan(1200)

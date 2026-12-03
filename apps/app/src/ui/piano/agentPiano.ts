@@ -1,7 +1,7 @@
 import { createRovingFocus, definePrimitive } from '@ui-sdk/core'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { parseNote as parseCoreNote } from '@piano/core/music/notes'
-import { MAX_BEAT, MAX_DUR, MAX_NOTES } from '@piano/core/music/pianoShare'
+import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
 
 export const PIANO_LO = 36
 export const PIANO_HI = 84
@@ -77,7 +77,7 @@ export function normalizePiece(input: unknown): NormalizedPiece {
   if (obj.notes.length > MAX_PIECE_NOTES) {
     throw new Error(`Piece exceeds maximum of ${MAX_PIECE_NOTES} notes.`)
   }
-  const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 80) : 'Untitled'
+  const title = (typeof obj.title === 'string' && cleanTitle(obj.title)) || 'Untitled'
   const rawBpm = obj.bpm === undefined ? 90 : Number(obj.bpm)
   if (!Number.isFinite(rawBpm) || rawBpm < 20 || rawBpm > 240) {
     throw new Error('BPM must be between 20 and 240.')
@@ -138,8 +138,9 @@ export type AgentPianoOptions = {
 }
 
 function requireTitle(title: unknown): string {
-  if (typeof title !== 'string' || !title.trim()) throw new Error('Name the piece by its title.')
-  return title.trim()
+  const name = typeof title === 'string' ? cleanTitle(title) : ''
+  if (!name) throw new Error('Name the piece by its title.')
+  return name
 }
 
 export const agentPiano = definePrimitive({

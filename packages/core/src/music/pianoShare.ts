@@ -10,6 +10,16 @@ const MAX_CODE = 16_384
 const MAX_RAW = 16_384
 const HAND_BIT = 0x80
 const TITLE_BYTES = 255
+const TITLE_CHARS = 80
+// BiDi-Steuerzeichen wie U+202E drehen die Anzeige um („…exe.txt“); ZWJ bleibt, sonst zerfallen Emoji-Folgen
+const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g
+const CONTROL = /[\p{Cc}\u2028\u2029]/gu
+
+/** Ein Titel in einer Zeile: ohne Steuer- und BiDi-Zeichen, höchstens 80 Zeichen, nie mitten in einem Zeichen gekürzt. */
+export function cleanTitle(title: string): string {
+  const flat = title.replace(BIDI, '').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()
+  return Array.from(flat).slice(0, TITLE_CHARS).join('').trim()
+}
 
 /** Fehlerarten des Codecs: Die Oberfläche übersetzt den Code, Agenten lesen die englische Meldung. */
 export type ShareErrorCode = 'invalid' | 'truncated' | 'version' | 'unsupported' | 'range' | 'count'
@@ -88,7 +98,7 @@ async function decompress(bytes: Uint8Array): Promise<Uint8Array> {
 
 function titleBytes(title: string): Uint8Array {
   const enc = new TextEncoder()
-  let chars = Array.from(title.trim()).slice(0, 80)
+  let chars = Array.from(cleanTitle(title))
   let bytes = enc.encode(chars.join(''))
   while (bytes.length > TITLE_BYTES) {
     chars = chars.slice(0, -1)
@@ -139,7 +149,15 @@ export function decodePieceBytes(bytes: Uint8Array, untitled = 'Untitled'): Shar
   if (bpm < 20 || bpm > 240) throw new ShareError('invalid')
   const titleLen = byte()
   if (i + titleLen > bytes.length) throw new ShareError('truncated')
-  const title = new TextDecoder().decode(bytes.subarray(i, i + titleLen)).trim() || untitled
+  let rawTitle: string
+  try {
+    rawTitle = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(i, i + titleLen))
+  } catch {
+    throw new ShareError('invalid')
+  }
+  // Der Encoder schreibt seit der ersten Version höchstens 80 Zeichen: Mehr kommt nur aus gebauten Links
+  if (Array.from(rawTitle).length > TITLE_CHARS) throw new ShareError('invalid')
+  const title = cleanTitle(rawTitle) || untitled
   i += titleLen
   const count = varint()
   if (count < 1 || count > MAX_NOTES) throw new ShareError('invalid')
@@ -159,7 +177,7 @@ export function decodePieceBytes(bytes: Uint8Array, untitled = 'Untitled'): Shar
     notes.push({ midi, beat: tick / TICKS, dur: dur / TICKS, velocity, ...(hand ? { hand } : {}) })
   }
   if (i !== bytes.length) throw new ShareError('invalid')
-  return { title: title.slice(0, 80), bpm, notes }
+  return { title, bpm, notes }
 }
 
 /** Sofort verfügbar, dafür länger: für Links, die nicht auf die Komprimierung warten können. */

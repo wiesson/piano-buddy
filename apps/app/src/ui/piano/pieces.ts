@@ -1,4 +1,4 @@
-import { MAX_BEAT, MAX_DUR, MAX_NOTES } from '@piano/core/music/pianoShare'
+import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
 import type { NormalizedPiece, PieceNote } from './agentPiano'
 
 export type LibraryPiece = NormalizedPiece & { id: string; savedAt: number }
@@ -103,7 +103,7 @@ function leuchtreklame(): NormalizedPiece {
 }
 
 export function titleKey(title: string): string {
-  return title.trim().toLocaleLowerCase('de')
+  return cleanTitle(title).toLocaleLowerCase('de')
 }
 
 function newId(): string {
