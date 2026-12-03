@@ -176,4 +176,14 @@ describe('Song des Monats', () => {
     await t.mutation(internal.hits.hide, { id: sub.id, hidden: false })
     expect(await t.query(api.hits.months, {})).toEqual([{ month: '2026-12', entries: 1 }])
   })
+
+  it('trägt per seedEntry ein Stück mit Modell und Handle ein, auch ein eingebautes, nur einmal', async () => {
+    const t = setup()
+    const { internal } = await import('./_generated/api')
+    const code = encodePieceRaw(tune('Leuchtreklame'))
+    const first = await t.mutation(internal.hits.seedEntry, { code, model: 'Claude', handle: '＠wiesson' })
+    expect(first).toMatchObject({ result: 'entered', month: '2026-12', model: 'Claude', handle: 'wiesson' })
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toMatchObject([{ title: 'Leuchtreklame', model: 'Claude', handle: 'wiesson' }])
+    expect(await t.mutation(internal.hits.seedEntry, { code, model: 'Claude' })).toMatchObject({ result: 'already' })
+  })
 })

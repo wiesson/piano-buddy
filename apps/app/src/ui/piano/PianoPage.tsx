@@ -24,6 +24,7 @@ import { ShareDialog, shareUrl, type EntryState, type ShareFields } from './Shar
 import { Keyboard } from '../shared/keyboard/Keyboard'
 import type { KeyHand } from '../shared/keyboard/keyboardCanvas'
 import { HitsBadge } from '../hits/HitsBadge'
+import { HitsMark } from '../hits/HitsMark'
 import { cachedShort, failureText, hitsAvailable, shareShort, submitCode } from '../hits/hitsApi'
 import '../../styles/piano.css'
 
@@ -901,7 +902,10 @@ export function PianoPage() {
                   >
                     <div className="piano-piece-text">
                       <span className="piano-piece-title">{piece.title}</span>
-                      <span className="piano-piece-meta">{t.piano.pieceMeta(lengthLabel(piece), piece.bpm, piece.notes.length)}</span>
+                      <span className="piano-piece-meta">
+                        {t.piano.pieceMeta(lengthLabel(piece), piece.bpm, piece.notes.length)}
+                        <HitsMark piece={piece} />
+                      </span>
                     </div>
                     <div className="piano-piece-actions">
                       <Button

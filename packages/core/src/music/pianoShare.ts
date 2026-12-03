@@ -38,7 +38,7 @@ export function cleanField(value: string | undefined): string {
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/
 
 /**
- * Der X-Handle aus „@wiesson“, „wiesson“, „x.com/wiesson“ oder „https://twitter.com/wiesson/status/1“,
+ * Der X-Handle aus „@wiesson“, „＠wiesson“, „wiesson“, „x.com/wiesson“ oder „https://twitter.com/wiesson/status/1“,
  * ohne @. Alles andere (Klarnamen, andere Netzwerke) ergibt einen leeren Text.
  */
 export function parseHandle(value: string | undefined): string {
@@ -49,7 +49,8 @@ export function parseHandle(value: string | undefined): string {
     .replace(/^https?:\/\//i, '')
     .replace(/^(www\.|mobile\.)/i, '')
     .replace(/^(x|twitter)\.com\//i, '')
-    .replace(/^@/, '')
+    // Japanische und chinesische Tastaturen (und manche Handys) tippen das breite ＠
+    .replace(/^[@＠]/, '')
     .split(/[/?#]/)[0]
   return HANDLE.test(handle) ? handle : ''
 }

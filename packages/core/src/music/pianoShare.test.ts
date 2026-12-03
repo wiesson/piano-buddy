@@ -170,6 +170,7 @@ describe('Stück teilen per Link', () => {
   it('liest den X-Handle aus den üblichen Schreibweisen und nur daraus', () => {
     const valid = [
       '@wiesson',
+      '＠wiesson',
       'wiesson',
       ' x.com/wiesson ',
       'https://x.com/wiesson',
@@ -182,7 +183,7 @@ describe('Stück teilen per Link', () => {
       expect(parseHandle(input), input).toBe('wiesson')
     }
     expect(parseHandle('a_1')).toBe('a_1')
-    for (const input of ['Arne Wiese', 'linkedin.com/in/arne', '@@wiesson', 'x'.repeat(16), 'wie-sson', 'x.com', '', 'jürgen']) {
+    for (const input of ['Arne Wiese', 'linkedin.com/in/arne', '@@wiesson', '＠@wiesson', 'x'.repeat(16), 'wie-sson', 'x.com', '', 'jürgen']) {
       expect(parseHandle(input), input).toBe('')
     }
   })

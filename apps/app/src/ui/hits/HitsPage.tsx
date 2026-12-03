@@ -54,10 +54,12 @@ function EntryRow({
   voted,
   playing,
   progress,
+  target,
   onPlay,
   onVote,
 }: {
   entry: Entry
+  target: boolean
   rank: number
   open: boolean
   voted: boolean
@@ -67,7 +69,7 @@ function EntryRow({
   onVote: () => void
 }) {
   return (
-    <li className={`hits-row${playing ? ' is-playing' : ''}`}>
+    <li id={`hit-${entry.id}`} className={`hits-row${playing ? ' is-playing' : ''}${target ? ' is-target' : ''}`}>
       <span className="hits-rank" aria-hidden="true">
         {rank}
       </span>
@@ -122,6 +124,12 @@ export function HitsPage({ month: asked }: { month?: string }) {
   const codes = useRef(new Map<string, string>())
   // Jeder Klick zieht eine Nummer: Ein Stück, das noch lädt, spielt nicht mehr, wenn inzwischen ein anderes dran ist
   const ticket = useRef(0)
+  // Aus der Stückliste (#hit-<id>): Eintrag zeigen, sobald die Liste da ist
+  const [target] = useState(() => /^#hit-([a-z2-9]{6})$/.exec(window.location.hash)?.[1])
+  const loaded = board !== undefined
+  useEffect(() => {
+    if (loaded && target) document.getElementById(`hit-${target}`)?.scrollIntoView({ block: 'center' })
+  }, [loaded, target])
 
   useEffect(() => {
     void myDevice().then(setDevice)
@@ -201,6 +209,7 @@ export function HitsPage({ month: asked }: { month?: string }) {
                     key={e.entry}
                     entry={e}
                     rank={i + 1}
+                    target={target === e.id}
                     open={open}
                     voted={votedSet.has(e.entry)}
                     playing={player.current === e.id}

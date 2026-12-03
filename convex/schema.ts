@@ -172,6 +172,7 @@ export default defineSchema({
   })
     .index('by_month_votes', ['month', 'votes'])
     .index('by_month_notes', ['month', 'notesHash'])
+    .index('by_month_device', ['month', 'deviceHash'])
     .index('by_piece', ['pieceId']),
   hitVotes: defineTable({
     entryId: v.id('hitEntries'),

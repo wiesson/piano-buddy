@@ -3,6 +3,7 @@ import { Button } from '@ui-sdk/react/button'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { t } from '@piano/core/i18n'
 import { FIELD_CHARS, cleanField, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { CloseIcon } from '@piano/ui/shared/icons'
@@ -82,8 +83,29 @@ function entryText(entry: EntryState | undefined): string {
       return t.hits.enterRate
     case 'duplicate':
       return t.hits.duplicate
+    case 'failed':
+      return t.hits.offline
     default:
-      return t.hits.willEnter
+      return ''
+  }
+}
+
+const JOIN_KEY = 'piano.hits.join'
+
+/** Mitmachen ist an, bis jemand es ausschaltet; der Browser merkt es sich. */
+function readJoin(): boolean {
+  try {
+    return localStorage.getItem(JOIN_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+function writeJoin(on: boolean) {
+  try {
+    localStorage.setItem(JOIN_KEY, on ? '1' : '0')
+  } catch {
+    // privater Modus: gilt bis zum Neuladen
   }
 }
 
@@ -120,12 +142,13 @@ function ShareForm({
   const url = useShareUrl(piece, cleanModel, handle)
   const text = t.piano.shareText(piece.title, cleanModel)
   const commit = () => onCommit(piece, fields)
-  // Ein eigenes Stück teilen heißt: Es ist beim Song des Monats dabei. Eingebaute und fremde bekommen nur den Link.
-  const enters = onEnter !== undefined && hitsAvailable() && isOwnPiece(piece)
+  // Eigene Stücke: Mit dem Schalter an kommt das Stück beim Teilen in den Song des Monats. Eingebaute und fremde bekommen nur den Link.
+  const canEnter = onEnter !== undefined && hitsAvailable() && isOwnPiece(piece)
+  const [join, setJoin] = useState(readJoin)
   const [entry, setEntry] = useState<EntryState>()
   const share = () => {
     commit()
-    if (enters) void onEnter(piece, fields).then((state) => state && setEntry(state))
+    if (canEnter && join) void onEnter(piece, fields).then((state) => state && setEntry(state))
   }
 
   useEffect(() => {
@@ -255,12 +278,26 @@ function ShareForm({
           </Button>
         )}
       </div>
-      {hitsAvailable() && (
-        <p className="piano-share-stored" role="status">
-          {enters && <span className="piano-share-entry">{entryText(entry)} </span>}
-          {t.hits.stored}
-        </p>
+      {canEnter && (
+        <label className="piano-share-join">
+          <Switch
+            className="piano-switch"
+            checked={join}
+            onCheckedChange={(on) => {
+              setJoin(on)
+              writeJoin(on)
+            }}
+          >
+            <SwitchThumb className="piano-switch-thumb" />
+          </Switch>
+          <span>{t.hits.join}</span>
+          {/* Ausschalten nimmt nichts zurück: Was schon dabei ist, bleibt dabei */}
+          <span className="piano-share-entry" role="status">
+            {join ? entryText(entry) : ''}
+          </span>
+        </label>
       )}
+      {hitsAvailable() && <p className="piano-share-stored">{t.hits.stored}</p>}
       <span className="piano-share-status" role="status">
         {copied ? t.piano.linkCopied : ''}
       </span>

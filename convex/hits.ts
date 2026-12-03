@@ -4,8 +4,8 @@ import { components } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { sameHash } from './keys'
-import { HEX_HASH, MONTH_KEY, monthKey } from '../packages/core/src/music/hits'
-import { cleanField, cleanTitle } from '../packages/core/src/music/pianoShare'
+import { HEX_HASH, MONTH_KEY, monthKey, prepareShare, sha256 } from '../packages/core/src/music/hits'
+import { cleanField, cleanTitle, decodePiece, encodePieceRaw, parseHandle } from '../packages/core/src/music/pianoShare'
 
 /**
  * Song des Monats: Kurzlinks für geteilte Stücke, Einreichungen und +1. Schreiben nur über den
@@ -337,6 +337,20 @@ export const months = query({
       .map((m) => ({ month: m.month, entries: m.entries })),
 })
 
+/** Was dieses Gerät im Monat eingereicht hat, für das Zeichen in der Stückliste (live, mit +1) */
+export const mine = query({
+  args: { month: v.string(), device: v.string() },
+  returns: v.array(v.object({ entry: v.string(), id: v.string(), notesHash: v.string(), votes: v.number() })),
+  handler: async (ctx, { month, device }) => {
+    if (!MONTH_KEY.test(month) || !HEX_HASH.test(device)) return []
+    const rows = await ctx.db
+      .query('hitEntries')
+      .withIndex('by_month_device', (q) => q.eq('month', month).eq('deviceHash', device))
+      .take(BOARD_LIMIT)
+    return rows.filter((r) => !r.hidden).map((r) => ({ entry: r._id as string, id: r.shortId, notesHash: r.notesHash, votes: r.votes }))
+  },
+})
+
 /** Wofür dieses Gerät im Monat schon +1 gegeben hat (Hash wie im Worker: deviceHash aus @piano/core) */
 export const voted = query({
   args: { month: v.string(), device: v.string() },
@@ -402,6 +416,42 @@ export const enterShared = internalMutation({
       out.push({ ...row, result: dryRun ? 'would enter' : 'entered' })
     }
     return out
+  },
+})
+
+/**
+ * Für Arne: stellt ein Stück (Code wie im Link) in den laufenden Monat, mit Modell und Handle, ohne
+ * Grenzen und auch für eingebaute Stücke. Nur intern: Dashboard oder `npx convex run --prod`.
+ * Argumente erzeugt `apps/app/scripts/seedArgs.ts`.
+ */
+export const seedEntry = internalMutation({
+  args: { code: v.string(), model: v.optional(v.string()), handle: v.optional(v.string()) },
+  handler: async (ctx, { code, model, handle }) => {
+    const decoded = await decodePiece(code)
+    const p = await prepareShare(
+      encodePieceRaw({ ...decoded, model: cleanField(model) || decoded.model, handle: parseHandle(handle) || decoded.handle }),
+    )
+    const seed = await sha256('hits:seed')
+    let stored = await ctx.db
+      .query('sharedPieces')
+      .withIndex('by_codeHash', (q) => q.eq('codeHash', p.codeHash))
+      .first()
+    if (!stored) {
+      let shortId = newShortId()
+      while (await ctx.db.query('sharedPieces').withIndex('by_shortId', (q) => q.eq('shortId', shortId)).first()) {
+        shortId = newShortId()
+      }
+      const id = await ctx.db.insert('sharedPieces', { ...p, shortId, deviceHash: seed, ipHash: seed, createdAt: Date.now() })
+      stored = (await ctx.db.get(id))!
+    }
+    const month = monthKey(Date.now())
+    const twin = await ctx.db
+      .query('hitEntries')
+      .withIndex('by_month_notes', (q) => q.eq('month', month).eq('notesHash', p.notesHash))
+      .first()
+    if (twin) return { result: 'already', id: twin.shortId, month, title: twin.title }
+    await addEntry(ctx, stored, month, seed)
+    return { result: 'entered', id: stored.shortId, month, title: stored.title, model: stored.model, handle: stored.handle }
   },
 })
 

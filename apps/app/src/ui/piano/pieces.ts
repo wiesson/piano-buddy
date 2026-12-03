@@ -119,6 +119,11 @@ const BUILT_IN: { id: string; make: () => NormalizedPiece }[] = [
   { id: 'leuchtreklame', make: leuchtreklame },
 ]
 
+/** Ein eingebautes Stück frisch erzeugt, z. B. für den Song des Monats (scripts/seedArgs.ts) */
+export function builtInPiece(id: string): NormalizedPiece | undefined {
+  return BUILT_IN.find((b) => b.id === id)?.make()
+}
+
 /** Nur eigene Stücke dürfen in den Song des Monats: keine eingebauten, keine aus fremden Links. */
 export function isOwnPiece(piece: LibraryPiece): boolean {
   return !piece.imported && !BUILT_IN.some((b) => b.id === piece.id)
