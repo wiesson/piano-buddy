@@ -18,7 +18,7 @@
     "react-dom": "catalog:",
     "@piano/core": "workspace:*",
     "@tanstack/react-router": "catalog:",
-    "vexflow": "5.9.0"
+    "vexflow": "5.11.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -27,11 +27,11 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "@storybook/react-vite": "11.0.0-beta.4",
-    "@storybook/addon-docs": "11.0.0-beta.4",
-    "@storybook/addon-a11y": "11.0.0-beta.4",
-    "@storybook/addon-mcp": "11.0.0-beta.4",
-    "storybook": "11.0.0-beta.4",
+    "@storybook/react-vite": "11.0.1",
+    "@storybook/addon-docs": "11.0.1",
+    "@storybook/addon-a11y": "11.0.1",
+    "@storybook/addon-mcp": "11.0.1",
+    "storybook": "11.0.1",
     "@vitejs/plugin-react": "catalog:"
   }
 }

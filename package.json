@@ -18,11 +18,11 @@
     "deploy": "convex deploy -y --cmd 'pnpm build' --cmd-url-env-var-name VITE_CONVEX_URL && pnpm --filter @piano/app deploy:worker && pnpm --filter @piano/website deploy:worker && pnpm --filter @piano/mailer deploy:worker"
   },
   "dependencies": {
-    "convex": "^1.51.0"
+    "convex": "^1.51.1"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
-    "convex-test": "^0.0.73",
+    "convex-test": "^0.0.75",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
