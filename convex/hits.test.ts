@@ -1,0 +1,136 @@
+/// <reference types="vite/client" />
+import { convexTest } from 'convex-test'
+import rateLimiter from '@convex-dev/rate-limiter/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from './_generated/api'
+import schema from './schema'
+import { prepareShare, sha256 } from '../packages/core/src/music/hits'
+import { encodePieceRaw, type SharePiece } from '../packages/core/src/music/pianoShare'
+
+const modules = import.meta.glob('./**/*.ts')
+const SECRET = 'test-secret-1234567890'
+
+function setup() {
+  const t = convexTest(schema, modules)
+  rateLimiter.register(t)
+  return t
+}
+
+const tune = (title: string, shift = 0, extra: Partial<SharePiece> = {}): SharePiece => ({
+  title,
+  bpm: 96,
+  notes: [
+    { midi: 60 + shift, beat: 0, dur: 1, velocity: 80, hand: 'R' },
+    { midi: 64 + shift, beat: 1, dur: 1, velocity: 80, hand: 'R' },
+  ],
+  ...extra,
+})
+const prep = (p: SharePiece) => prepareShare(encodePieceRaw(p))
+
+let n = 0
+const id = async (label: string) => sha256(`${label}-${n}`)
+const gate = async (device: string, ip = 'ip-1') => ({ secret: SECRET, device: await id(device), ip: await id(ip) })
+
+beforeEach(() => {
+  n += 1
+  vi.stubEnv('HITS_SECRET', SECRET)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-15T12:00:00Z'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+})
+
+describe('Kurzlinks', () => {
+  it('findet ein geteiltes Stück über die kurze ID wieder, dasselbe Stück bekommt dieselbe ID', async () => {
+    const t = setup()
+    const piece = await prep(tune('Morgen', 0, { model: 'Claude Sonnet', author: '@wiesson' }))
+    const a = await t.mutation(api.hits.share, { ...(await gate('a')), piece })
+    const b = await t.mutation(api.hits.share, { ...(await gate('b', 'ip-2')), piece })
+    if (!a.ok || !b.ok) throw new Error('share failed')
+    expect(b.id).toBe(a.id)
+    expect(a.id).toMatch(/^[a-z2-9]{6}$/)
+    const found = await t.query(api.hits.piece, { id: a.id })
+    expect(found).toMatchObject({ title: 'Morgen', model: 'Claude Sonnet', handle: 'wiesson', code: piece.code })
+    expect(await t.query(api.hits.piece, { id: 'zzzzzz' })).toBeNull()
+    expect(await t.query(api.hits.piece, { id: '../etc' })).toBeNull()
+  })
+
+  it('nimmt ohne Geheimnis des Workers nichts an', async () => {
+    const t = setup()
+    const piece = await prep(tune('Morgen'))
+    await expect(t.mutation(api.hits.share, { ...(await gate('a')), secret: 'falsch', piece })).rejects.toThrow()
+  })
+
+  it('bremst ein Gerät, das sehr viele Stücke teilt', async () => {
+    const t = setup()
+    const g = await gate('a')
+    const results = []
+    for (let i = 0; i < 32; i++) results.push(await t.mutation(api.hits.share, { ...g, piece: await prep(tune(`Stück ${i}`, i % 20, { bpm: 60 + i })) }))
+    expect(results.filter((r) => r.ok)).toHaveLength(30)
+    expect(results.at(-1)).toEqual({ ok: false, reason: 'rate' })
+  })
+})
+
+describe('Song des Monats', () => {
+  it('ordnet Einreichungen nach Berliner Zeit dem Monat zu', async () => {
+    const t = setup()
+    // 30.11. 23:30 UTC ist in Berlin schon der 1. Dezember
+    vi.setSystemTime(new Date('2026-11-30T23:30:00Z'))
+    const r = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Mitternacht')) })
+    expect(r).toMatchObject({ ok: true, month: '2026-12' })
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toHaveLength(1)
+    expect(await t.query(api.hits.board, { month: '2026-11' })).toHaveLength(0)
+  })
+
+  it('nimmt dieselben Noten nur einmal im Monat an, auch unter neuem Titel', async () => {
+    const t = setup()
+    const first = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Original')) })
+    expect(first).toMatchObject({ ok: true, already: false })
+    const again = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Original')) })
+    expect(again).toMatchObject({ ok: true, already: true })
+    const copy = await t.mutation(api.hits.submit, { ...(await gate('b', 'ip-2')), piece: await prep(tune('Kopie')) })
+    expect(copy).toEqual({ ok: false, reason: 'duplicate' })
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toHaveLength(1)
+    // Im nächsten Monat darf es wieder antreten
+    vi.setSystemTime(new Date('2027-01-02T12:00:00Z'))
+    expect(await t.mutation(api.hits.submit, { ...(await gate('b', 'ip-2')), piece: await prep(tune('Kopie')) })).toMatchObject({ ok: true, month: '2027-01' })
+  })
+
+  it('zählt je Gerät und Eintrag genau ein +1 und nur im laufenden Monat', async () => {
+    const t = setup()
+    const sub = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Hit')) })
+    if (!sub.ok) throw new Error('submit failed')
+    const [entry] = await t.query(api.hits.board, { month: '2026-12' })
+    const voter = await gate('voter', 'ip-3')
+    expect(await t.mutation(api.hits.vote, { ...voter, entry: entry.entry })).toEqual({ ok: true, votes: 1, already: false })
+    expect(await t.mutation(api.hits.vote, { ...voter, entry: entry.entry })).toEqual({ ok: true, votes: 1, already: true })
+    expect(await t.mutation(api.hits.vote, { ...(await gate('other', 'ip-3')), entry: entry.entry })).toMatchObject({ votes: 2 })
+    expect(await t.query(api.hits.voted, { month: '2026-12', device: voter.device })).toEqual([entry.entry])
+    expect((await t.query(api.hits.top, { month: '2026-12' }))?.votes).toBe(2)
+
+    vi.setSystemTime(new Date('2027-01-01T00:30:00+01:00'))
+    expect(await t.mutation(api.hits.vote, { ...(await gate('late', 'ip-4')), entry: entry.entry })).toEqual({ ok: false, reason: 'closed' })
+    expect(await t.mutation(api.hits.vote, { ...voter, entry: 'kein-eintrag' })).toEqual({ ok: false, reason: 'unknown' })
+  })
+
+  it('bremst Einreichungen je Gerät', async () => {
+    const t = setup()
+    const g = await gate('a')
+    const results = []
+    for (let i = 0; i < 6; i++) results.push(await t.mutation(api.hits.submit, { ...g, piece: await prep(tune(`Nr ${i}`, i)) }))
+    expect(results.filter((r) => r.ok)).toHaveLength(5)
+    expect(results.at(-1)).toEqual({ ok: false, reason: 'rate' })
+  })
+
+  it('zeigt ausgeblendete Stücke nirgends mehr', async () => {
+    const t = setup()
+    const sub = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Spam')) })
+    if (!sub.ok) throw new Error('submit failed')
+    const { internal } = await import('./_generated/api')
+    await t.mutation(internal.hits.hide, { id: sub.id })
+    expect(await t.query(api.hits.piece, { id: sub.id })).toBeNull()
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toEqual([])
+  })
+})

@@ -128,4 +128,61 @@ export default defineSchema({
     .index('by_email', ['email'])
     .index('by_confirmToken', ['confirmToken'])
     .index('by_unsubToken', ['unsubToken']),
+
+  /**
+   * Song des Monats. Geteilte Stücke mit Kurzlink (/app/s/<shortId>). Schreiben geht nur über den
+   * App-Worker (Geheimnis in HITS_SECRET): Er prüft den Code und hasht die IP. Gerät und IP liegen
+   * nur als Hash hier.
+   */
+  sharedPieces: defineTable({
+    shortId: v.string(),
+    /** Kanonischer roher Code (r…), aus dem Browser neu kodiert */
+    code: v.string(),
+    codeHash: v.string(),
+    notesHash: v.string(),
+    title: v.string(),
+    bpm: v.number(),
+    noteCount: v.number(),
+    seconds: v.number(),
+    model: v.optional(v.string()),
+    author: v.optional(v.string()),
+    handle: v.optional(v.string()),
+    deviceHash: v.string(),
+    ipHash: v.string(),
+    createdAt: v.number(),
+    hidden: v.optional(v.boolean()),
+  })
+    .index('by_shortId', ['shortId'])
+    .index('by_codeHash', ['codeHash'])
+    .index('by_created', ['createdAt']),
+  /** Einreichungen für einen Monat (YYYY-MM, Berlin). Titel, Modell und Handle als Kopie für die Liste. */
+  hitEntries: defineTable({
+    pieceId: v.id('sharedPieces'),
+    shortId: v.string(),
+    month: v.string(),
+    notesHash: v.string(),
+    title: v.string(),
+    seconds: v.number(),
+    bpm: v.number(),
+    model: v.optional(v.string()),
+    handle: v.optional(v.string()),
+    votes: v.number(),
+    deviceHash: v.string(),
+    createdAt: v.number(),
+    hidden: v.optional(v.boolean()),
+  })
+    .index('by_month_votes', ['month', 'votes'])
+    .index('by_month_notes', ['month', 'notesHash'])
+    .index('by_piece', ['pieceId']),
+  hitVotes: defineTable({
+    entryId: v.id('hitEntries'),
+    month: v.string(),
+    deviceHash: v.string(),
+    ipHash: v.string(),
+    at: v.number(),
+  })
+    .index('by_entry_device', ['entryId', 'deviceHash'])
+    .index('by_month_device', ['month', 'deviceHash']),
+  /** Monate mit Einreichungen, fürs Archiv */
+  hitMonths: defineTable({ month: v.string(), entries: v.number() }).index('by_month', ['month']),
 })

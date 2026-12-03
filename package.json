@@ -18,6 +18,7 @@
     "deploy": "convex deploy -y --cmd 'pnpm build' --cmd-url-env-var-name VITE_CONVEX_URL && pnpm --filter @piano/app deploy:worker && pnpm --filter @piano/website deploy:worker && pnpm --filter @piano/mailer deploy:worker"
   },
   "dependencies": {
+    "@convex-dev/rate-limiter": "^0.4.3",
     "convex": "^1.51.1"
   },
   "devDependencies": {

@@ -10,6 +10,7 @@
 
 import type * as agents from "../agents.js";
 import type * as crons from "../crons.js";
+import type * as hits from "../hits.js";
 import type * as http from "../http.js";
 import type * as keys from "../keys.js";
 import type * as maintenance from "../maintenance.js";
@@ -27,6 +28,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   agents: typeof agents;
   crons: typeof crons;
+  hits: typeof hits;
   http: typeof http;
   keys: typeof keys;
   maintenance: typeof maintenance;
@@ -62,4 +64,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+};
