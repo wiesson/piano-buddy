@@ -13,18 +13,20 @@
   box-shadow: inset 0 -1px 0 var(--bg-3);
 }
 
+/* Der Spieler bleibt stehen; nur die Liste gibt Höhe ab und scrollt in sich. */
 .piano-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  gap: 28px;
+  gap: 24px;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px max(20px, var(--sar)) 20px max(20px, var(--sal));
+  padding: 20px max(20px, var(--sar)) 12px max(20px, var(--sal));
 }
 
 .piano-status {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -223,6 +225,10 @@
 }
 
 .piano-library {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   width: min(560px, 100%);
 }
 
@@ -237,10 +243,35 @@
 }
 
 .piano-library-list {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px solid var(--bg-3);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent 100%
+  );
+}
+
+.piano-library-list:not([data-fade-top]):not([data-fade-bottom]) {
+  mask-image: none;
+}
+
+.piano-library-list[data-fade-top] {
+  --fade-top: 28px;
+}
+
+.piano-library-list[data-fade-bottom] {
+  --fade-bottom: 36px;
 }
 
 .piano-link {
@@ -256,13 +287,30 @@
 }
 
 .piano-piece {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 4px;
+  gap: 4px 8px;
+  min-height: 54px;
+  padding: 6px 0 6px 12px;
   border-bottom: 1px solid var(--bg-3);
+}
+
+.piano-piece.is-current::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--hand-r);
+  opacity: 0.55;
+}
+
+.piano-piece.is-playing::before {
+  opacity: 1;
 }
 
 .piano-piece.is-current .piano-piece-title {
@@ -270,6 +318,7 @@
 }
 
 .piano-piece-text {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -277,8 +326,8 @@
 
 .piano-piece-title {
   font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1.25;
+  font-size: 17px;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -286,21 +335,75 @@
 
 .piano-piece-meta {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
   color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .piano-piece-actions {
   display: flex;
-  flex-shrink: 0;
-  gap: 4px;
+  flex: none;
+  gap: 2px;
 }
 
-@media (max-width: 520px) {
-  .piano-piece {
-    flex-direction: column;
-    align-items: stretch;
-  }
+.piano-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.piano-icon-btn:hover,
+.piano-icon-btn[data-open] {
+  background: var(--bg-2);
+  color: var(--fg);
+}
+
+.piano-icon-btn:focus-visible {
+  outline: 2px solid var(--hand-r);
+  outline-offset: -2px;
+}
+
+.piano-menu {
+  min-width: 168px;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--fg);
+  box-shadow:
+    0 0 0 1px var(--bg-3),
+    0 14px 36px rgb(0 0 0 / 0.38);
+}
+
+.piano-menu-item {
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: default;
+  outline: none;
+}
+
+.piano-menu-item[data-highlighted] {
+  background: var(--bg-3);
+}
+
+.piano-menu-item-danger {
+  color: #f08c76;
+}
+
+.paper .piano-menu-item-danger {
+  color: #b3402b;
 }
 
 .piano-dock {
@@ -330,6 +433,33 @@
 @media (max-width: 520px) {
   .ap-keys {
     min-width: 520px;
+    height: clamp(150px, 25vh, 230px);
+  }
+
+  .piano-stage {
+    gap: 18px;
+  }
+}
+
+/* Niedrige Handys: die Klaviatur gibt Höhe ab, damit Spieler und Liste Platz haben. */
+@media (max-height: 700px) {
+  .ap-keys {
+    height: clamp(128px, 24vh, 190px);
+  }
+
+  .piano-stage {
+    gap: 16px;
+    padding-top: 12px;
+  }
+
+  .piano-status {
+    gap: 6px;
+  }
+}
+
+@media (max-height: 700px) and (max-width: 520px) {
+  .piano-badge {
+    display: none;
   }
 }
 
@@ -458,7 +588,8 @@
   .ap-key,
   .piano-btn,
   .piano-switch,
-  .piano-switch-thumb {
+  .piano-switch-thumb,
+  .piano-icon-btn {
     transition: none;
   }
   .piano-unlock {

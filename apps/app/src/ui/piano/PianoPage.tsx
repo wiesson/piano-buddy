@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { registerTools } from '@ui-sdk/react/agent'
 import { createParts } from '@ui-sdk/react/primitive'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
@@ -11,11 +12,12 @@ import { isBlack } from '@piano/core/music/notes'
 import { ShareError, decodePiece, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { AppBar } from '@piano/ui/shared/AppBar'
-import { BackIcon } from '@piano/ui/shared/icons'
+import { BackIcon, MoreIcon } from '@piano/ui/shared/icons'
 import { usePrefersLight } from '@piano/ui/shared/usePrefersLight'
 import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
+import { PlayIcon, ShareIcon } from './pianoIcons'
 import { findPiece, loadLibrary, saveLibrary, titleKey, upsertPiece, type LibraryPiece } from './pieces'
 import '../../styles/piano.css'
 
@@ -92,6 +94,30 @@ function clockLabel(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** Blendet die Liste oben und unten nur dann weich aus, wenn dort wirklich mehr steht. */
+function useScrollFade(itemCount: number) {
+  const ref = useRef<HTMLUListElement>(null)
+  const [fade, setFade] = useState({ top: false, bottom: false })
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => {
+      const top = el.scrollTop > 1
+      const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1
+      setFade((f) => (f.top === top && f.bottom === bottom ? f : { top, bottom }))
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => {
+      el.removeEventListener('scroll', update)
+      ro.disconnect()
+    }
+  }, [itemCount])
+  return [ref, fade] as const
+}
+
 function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
@@ -135,6 +161,7 @@ export function PianoPage() {
   const [notice, setNotice] = useState('')
   const [highlight, setHighlight] = useState<string | null>(null)
   const [shownLink, setShownLink] = useState<{ id: string; url: string } | null>(null)
+  const [listRef, fade] = useScrollFade(library.length)
 
   const timersRef = useRef<number[]>([])
   const rafRef = useRef(0)
@@ -613,6 +640,13 @@ export function PianoPage() {
     [active],
   )
 
+  useEffect(() => {
+    if (!highlight) return
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    row?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+  }, [highlight, playing, listRef])
+
   const libraryLabel = useMemo(() => library.map((p) => p.title).join(' · '), [library])
 
   const webmcp = hasWebMCP()
@@ -694,39 +728,55 @@ export function PianoPage() {
             <h3 id="piano-library-title" className="piano-library-title">
               {t.piano.pieces}
             </h3>
-            <ul className="piano-library-list">
+            <ul
+              ref={listRef}
+              className="piano-library-list"
+              data-fade-top={fade.top || undefined}
+              data-fade-bottom={fade.bottom || undefined}
+            >
               {library.map((piece) => {
                 const isCurrent = highlight === titleKey(piece.title)
                 return (
-                  <li key={piece.id} className={`piano-piece${isCurrent ? ' is-current' : ''}`}>
+                  <li
+                    key={piece.id}
+                    className={`piano-piece${isCurrent ? ' is-current' : ''}${isCurrent && playing ? ' is-playing' : ''}`}
+                    aria-current={isCurrent || undefined}
+                  >
                     <div className="piano-piece-text">
                       <span className="piano-piece-title">{piece.title}</span>
-                      <span className="piano-piece-meta">
-                        {t.piano.pieceMeta(lengthLabel(piece), piece.bpm, piece.notes.length)}
-                      </span>
+                      <span className="piano-piece-meta">{t.piano.pieceMeta(lengthLabel(piece), piece.bpm, piece.notes.length)}</span>
                     </div>
                     <div className="piano-piece-actions">
                       <Button
-                        className="piano-btn piano-btn-sm"
+                        className="piano-icon-btn"
                         aria-label={t.piano.playLabel(piece.title)}
                         onClick={() => handlePlayPiece(piece)}
                       >
-                        {t.piano.play}
+                        <PlayIcon />
                       </Button>
                       <Button
-                        className="piano-btn piano-btn-sm"
+                        className="piano-icon-btn"
                         aria-label={t.piano.shareLabel(piece.title)}
                         onClick={() => void sharePiece(piece)}
                       >
-                        {t.piano.share}
+                        <ShareIcon />
                       </Button>
-                      <Button
-                        className="piano-btn piano-btn-sm piano-btn-quiet"
-                        aria-label={t.piano.removeLabel(piece.title)}
-                        onClick={() => deletePiece(piece.title)}
-                      >
-                        {t.piano.remove}
-                      </Button>
+                      <Menu>
+                        <MenuTrigger className="piano-icon-btn" aria-label={t.piano.actionsLabel(piece.title)}>
+                          <MoreIcon />
+                        </MenuTrigger>
+                        <MenuContent className="piano-menu" align="end">
+                          <MenuItem
+                            value="delete"
+                            destructive
+                            className="piano-menu-item piano-menu-item-danger"
+                            data-agent-confirm={t.piano.removeConfirm(piece.title)}
+                            onSelect={() => deletePiece(piece.title)}
+                          >
+                            {t.piano.remove}
+                          </MenuItem>
+                        </MenuContent>
+                      </Menu>
                     </div>
                     {shownLink?.id === piece.id && (
                       <input
