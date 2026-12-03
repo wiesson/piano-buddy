@@ -118,6 +118,11 @@ const BUILT_IN: { id: string; make: () => NormalizedPiece }[] = [
   { id: 'leuchtreklame', make: leuchtreklame },
 ]
 
+/** Nur eigene Stücke dürfen in den Song des Monats: keine eingebauten, keine aus fremden Links. */
+export function isOwnPiece(piece: LibraryPiece): boolean {
+  return !piece.imported && !BUILT_IN.some((b) => b.id === piece.id)
+}
+
 /** Eingebaute Stücke kommen je einmal dazu; wer eins gelöscht hat, bekommt es nicht zurück. */
 function withBuiltIns(pieces: LibraryPiece[]): LibraryPiece[] {
   let seeded: string[] = []

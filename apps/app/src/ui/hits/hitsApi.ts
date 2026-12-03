@@ -44,10 +44,29 @@ export function shortUrl(id: string): string {
   return `${window.location.origin}${import.meta.env.BASE_URL}s/${id}`
 }
 
-/** Kurzlink für einen Code; ohne Verbindung `undefined`, dann gilt der lange Link. */
-export async function shareShort(code: string): Promise<string | undefined> {
-  const r = await post<{ ok: true; id: string }>('share', { code }, 4000)
-  return r.ok ? shortUrl(r.id) : undefined
+// Gleicher Code, gleicher Kurzlink: einmal je Sitzung fragen. Schlüssel ist der rohe Code (encodePieceRaw).
+const shortLinks = new Map<string, Promise<string | undefined>>()
+
+/** Schon bekannter Kurzlink zu einem rohen Code, ohne zu warten */
+const settled = new Map<string, string>()
+export const cachedShort = (rawCode: string) => settled.get(rawCode)
+
+/** Kurzlink für einen rohen Code; ohne Verbindung `undefined`, dann gilt der lange Link. */
+export function shareShort(rawCode: string): Promise<string | undefined> {
+  let pending = shortLinks.get(rawCode)
+  if (!pending) {
+    pending = post<{ ok: true; id: string }>('share', { code: rawCode }, 4000).then((r) => {
+      if (!r.ok) {
+        shortLinks.delete(rawCode)
+        return undefined
+      }
+      const url = shortUrl(r.id)
+      settled.set(rawCode, url)
+      return url
+    })
+    shortLinks.set(rawCode, pending)
+  }
+  return pending
 }
 
 export type SubmitResult = { ok: true; id: string; url: string; month: string; already: boolean } | { ok: false; reason: HitsFailure }

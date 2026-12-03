@@ -26,7 +26,7 @@ export type NormalizedPiece = {
 const MAX_PIECE_NOTES = MAX_NOTES
 
 export const PIANO_USAGE =
-  "playPiece({ title, bpm 20-240, model?: the AI that wrote it, like 'Claude Sonnet' or 'ChatGPT', notes: [{ note 'C4' | 'F#4' | 'Bb3' or midi 21-108, beat (start, in beats), dur (in beats), velocity 1-127 or 0-1, hand 'L' | 'R' }] }) plays a piece and saves it to the library. playPiece('<title>') plays a saved piece again. savePiece(piece) saves without playing, deletePiece('<title>') removes one, shareLink('<title>'?, '<model>'?) returns a link to it or to the current piece; its preview card names the model and, if the person added one in the Share dialog, their X handle (only the person sets the handle). pause() and resume() hold and continue at the same spot, setLoop(true) repeats the piece endlessly, stop() ends it. Note names are English: B is B natural, Bb is B flat."
+  "playPiece({ title, bpm 20-240, model?: the AI that wrote it, like 'Claude Sonnet' or 'ChatGPT', notes: [{ note 'C4' | 'F#4' | 'Bb3' or midi 21-108, beat (start, in beats), dur (in beats), velocity 1-127 or 0-1, hand 'L' | 'R' }] }) plays a piece and saves it to the library. playPiece('<title>') plays a saved piece again. savePiece(piece) saves without playing, deletePiece('<title>') removes one, shareLink('<title>'?, '<model>'?) returns a link to it or to the current piece; its preview card names the model and, if the person added one in the Share dialog, their X handle (only the person sets the handle). pause() and resume() hold and continue at the same spot, setLoop(true) repeats the piece endlessly, stop() ends it. submitPiece('<title>'?, '<model>'?) enters a saved piece in this month’s Song of the Month at pianobuddy.fyi/app/piano/hits, where people vote with +1; it carries the person’s X handle if they set one, and the result appears in the snapshot as `submission`. Note names are English: B is B natural, Bb is B flat."
 
 const LETTER: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 }
 
@@ -128,6 +128,7 @@ export type AgentPianoOptions = {
   audioState?: string
   library?: string
   usage?: string
+  submission?: string
   onPlayNote?: (midi: number, durationMs: number, velocity: number) => void
   onPlayChord?: (midis: number[], durationMs: number, velocity: number) => void
   onPlayPiece?: (piece: NormalizedPiece, save: boolean) => void
@@ -135,6 +136,8 @@ export type AgentPianoOptions = {
   onSavePiece?: (piece: NormalizedPiece) => void
   onDeletePiece?: (title: string) => boolean
   onShareLink?: (title: string | undefined, model: string | undefined) => string | undefined
+  /** Startet das Einreichen und antwortet sofort; das Ergebnis kommt über `submission`. */
+  onSubmitPiece?: (title: string | undefined, model: string | undefined) => string | undefined
   onPause?: () => boolean
   onResume?: () => boolean
   onLoop?: (on: boolean) => void
@@ -161,6 +164,7 @@ export const agentPiano = definePrimitive({
     audioState: 'string',
     library: 'string',
     usage: 'string',
+    submission: 'string',
     onPlayNote: 'callback',
     onPlayChord: 'callback',
     onPlayPiece: 'callback',
@@ -168,6 +172,7 @@ export const agentPiano = definePrimitive({
     onSavePiece: 'callback',
     onDeletePiece: 'callback',
     onShareLink: 'callback',
+    onSubmitPiece: 'callback',
     onPause: 'callback',
     onResume: 'callback',
     onLoop: 'callback',
@@ -185,6 +190,7 @@ export const agentPiano = definePrimitive({
     audioState: o.audioState ?? 'idle',
     library: o.library ?? '',
     usage: o.usage ?? PIANO_USAGE,
+    submission: o.submission ?? '',
   }),
   sync: (o) => ({
     ...(o.range === undefined ? {} : { range: o.range }),
@@ -198,8 +204,9 @@ export const agentPiano = definePrimitive({
     ...(o.audioState === undefined ? {} : { audioState: o.audioState }),
     ...(o.library === undefined ? {} : { library: o.library }),
     ...(o.usage === undefined ? {} : { usage: o.usage }),
+    ...(o.submission === undefined ? {} : { submission: o.submission }),
   }),
-  controlled: ['range', 'playing', 'paused', 'loop', 'title', 'bpm', 'activeNotes', 'lastPlayed', 'audioState', 'library', 'usage'],
+  controlled: ['range', 'playing', 'paused', 'loop', 'title', 'bpm', 'activeNotes', 'lastPlayed', 'audioState', 'library', 'usage', 'submission'],
   api: (context) => {
     const find = (title: unknown) => {
       const name = requireTitle(title)
@@ -257,6 +264,12 @@ export const agentPiano = definePrimitive({
         if (!url) throw new Error('No link yet: play or save a piece first.')
         return url
       },
+      submitPiece: (title?: unknown, model?: unknown) => {
+        const name = title === undefined || title === null || title === '' ? undefined : find(title).title
+        const started = context.options().onSubmitPiece?.(name, cleanField(typeof model === 'string' ? model : undefined) || undefined)
+        if (!started) throw new Error('Nothing to submit: play or save a piece first.')
+        return started
+      },
       pause: () => {
         if (!context.options().onPause?.()) throw new Error('Nothing is playing.')
         return 'Paused'
@@ -285,7 +298,7 @@ export const agentPiano = definePrimitive({
     }),
   }),
   agent: {
-    actions: ['playNote', 'playChord', 'playPiece', 'savePiece', 'deletePiece', 'shareLink', 'pause', 'resume', 'setLoop', 'stop'],
+    actions: ['playNote', 'playChord', 'playPiece', 'savePiece', 'deletePiece', 'shareLink', 'submitPiece', 'pause', 'resume', 'setLoop', 'stop'],
     items: (api) => api.keys(),
   },
 })

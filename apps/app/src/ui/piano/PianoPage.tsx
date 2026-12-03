@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { registerTools } from '@ui-sdk/react/agent'
@@ -10,17 +10,21 @@ import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voi
 import { t } from '@piano/core/i18n'
 import { ShareError, cleanField, decodePiece, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
+import { monthKey } from '@piano/core/music/hits'
 import { AppBar } from '@piano/ui/shared/AppBar'
+import { toast } from '@piano/ui/shared/Toaster'
 import { BackIcon, MoreIcon, RestartIcon } from '@piano/ui/shared/icons'
 import { usePrefersLight } from '@piano/ui/shared/usePrefersLight'
 import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
 import { CopyIcon, PauseIcon, PlayIcon, ShareIcon } from './pianoIcons'
-import { findPiece, loadLibrary, saveLibrary, setPieceFields, titleKey, upsertPiece, type LibraryPiece } from './pieces'
+import { findPiece, isOwnPiece, loadLibrary, saveLibrary, setPieceFields, titleKey, upsertPiece, type LibraryPiece } from './pieces'
 import { ShareDialog, shareUrl, type ShareFields } from './ShareDialog'
 import { Keyboard } from '../shared/keyboard/Keyboard'
 import type { KeyHand } from '../shared/keyboard/keyboardCanvas'
+import { HitsBadge } from '../hits/HitsBadge'
+import { cachedShort, failureText, hitsAvailable, shareShort, submitCode } from '../hits/hitsApi'
 import '../../styles/piano.css'
 
 const pianoParts = createParts(agentPiano, { root: 'div' })
@@ -162,6 +166,8 @@ export function PianoPage() {
   const libraryRef = useRef(library)
   const linksRef = useRef(links)
   const ownHandleRef = useRef(ownHandle)
+  const [submission, setSubmission] = useState('')
+  const navigate = useNavigate()
   const shareReturnRef = useRef<HTMLElement | null>(null)
   const noticeTimerRef = useRef(0)
   const currentRef = useRef<NormalizedPiece | null>(null)
@@ -588,10 +594,55 @@ export function PianoPage() {
       if (!piece) return undefined
       if (model && model !== piece.model) piece = updatePiece(piece.id, { model }) ?? piece
       const handle = handleOf(piece, ownHandleRef.current)
+      // Der Kurzlink entsteht im Hintergrund; bis er da ist, gilt der lange
+      const raw = encodePieceRaw({ ...piece, handle })
+      if (hitsAvailable()) void shareShort(raw)
+      const short = cachedShort(raw)
+      if (short) return short
       const cached = linksRef.current.get(piece.id)
-      return cached?.key === linkKey(piece, handle) ? cached.url : shareUrl(encodePieceRaw({ ...piece, handle }))
+      return cached?.key === linkKey(piece, handle) ? cached.url : shareUrl(raw)
     },
     [updatePiece],
+  )
+
+  /** Song des Monats: reicht ein eigenes Stück mit dem eigenen Handle ein; gibt den Satz für Agenten zurück. */
+  const submitToHits = useCallback(
+    async (piece: LibraryPiece): Promise<{ ok: boolean; message: string }> => {
+      if (!isOwnPiece(piece)) {
+        toast(t.hits.imported, { type: 'error' })
+        return { ok: false, message: `Not submitted: "${piece.title}" is built in or came from someone else’s link. Only your own pieces can be submitted.` }
+      }
+      const handle = handleOf(piece, ownHandleRef.current)
+      const r = await submitCode(encodePieceRaw({ ...piece, handle }))
+      if (!r.ok) {
+        toast(failureText(r.reason), { type: 'error' })
+        return { ok: false, message: `Not submitted: ${failureText(r.reason)}` }
+      }
+      // Um Mitternacht am Monatsende kann der Server schon im nächsten Monat sein: dann genau dorthin
+      const search = r.month === monthKey() ? {} : { m: r.month }
+      toast(r.already ? t.hits.already : t.hits.submitted(t.hits.month(r.month)), {
+        action: { label: t.hits.badge, onAction: () => void navigate({ to: '/piano/hits', search }) },
+      })
+      const board = `${window.location.origin}${import.meta.env.BASE_URL}piano/hits`
+      return {
+        ok: true,
+        message: `${r.already ? 'Already submitted' : 'Submitted'} "${piece.title}" for Song of the Month ${r.month}: ${r.url} · Leaderboard: ${board}`,
+      }
+    },
+    [navigate],
+  )
+
+  const submitForAgent = useCallback(
+    (name: string | undefined, model: string | undefined) => {
+      const target = name ?? lastTitleRef.current ?? currentRef.current?.title
+      let piece = target ? findPiece(libraryRef.current, target) : undefined
+      if (!piece) return undefined
+      if (model && model !== piece.model) piece = updatePiece(piece.id, { model }) ?? piece
+      setSubmission(`Submitting "${piece.title}" …`)
+      void submitToHits(piece).then((r) => setSubmission(r.message))
+      return `Submitting "${piece.title}" for Song of the Month. Read the result from the snapshot field "submission" in a moment.`
+    },
+    [submitToHits, updatePiece],
   )
 
   const openShare = useCallback((piece: LibraryPiece, from: HTMLElement) => {
@@ -618,6 +669,18 @@ export function PianoPage() {
       }
     },
     [updatePiece],
+  )
+
+  const submitFromDialog = useCallback(
+    (piece: LibraryPiece, fields: ShareFields) => {
+      commitShare(piece, fields)
+      const current = libraryRef.current.find((p) => p.id === piece.id)
+      if (!current) return
+      void submitToHits(current).then((r) => {
+        if (r.ok) setShare((prev) => (prev ? { ...prev, open: false } : prev))
+      })
+    },
+    [commitShare, submitToHits],
   )
 
   const replay = useCallback(() => {
@@ -726,6 +789,7 @@ export function PianoPage() {
           </Link>
         }
         title={<span className="appbar-text">Piano</span>}
+        right={<HitsBadge />}
       />
 
       <main className="piano-stage">
@@ -860,6 +924,11 @@ export function PianoPage() {
                           <MoreIcon />
                         </MenuTrigger>
                         <MenuContent className="piano-menu" align="end">
+                          {hitsAvailable() && isOwnPiece(piece) && (
+                            <MenuItem value="submit" className="piano-menu-item" onSelect={() => void submitToHits(piece)}>
+                              {t.hits.submit}
+                            </MenuItem>
+                          )}
                           <MenuItem
                             value="delete"
                             destructive
@@ -888,6 +957,7 @@ export function PianoPage() {
         finalFocus={() => shareReturnRef.current}
         onOpenChange={(open) => setShare((prev) => (prev ? { ...prev, open } : prev))}
         onCommit={commitShare}
+        onSubmit={submitFromDialog}
       />
 
       <section className="piano-dock">
@@ -911,6 +981,8 @@ export function PianoPage() {
           onSavePiece={savePiece}
           onDeletePiece={deletePiece}
           onShareLink={linkFor}
+          onSubmitPiece={submitForAgent}
+          submission={submission}
           onPause={pause}
           onResume={resume}
           onLoop={setLoop}

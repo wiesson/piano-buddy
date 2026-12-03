@@ -716,7 +716,6 @@ export const en: Messages = {
     hiddenPiece: 'This piece can’t be submitted',
     offline: 'Can’t reach the server, please try again later',
     voteClosed: 'This month is already closed',
-    handleHint: 'Song of the Month only shows an X handle, like @wiesson.',
     stored: 'Shared pieces are stored by us.',
     notFound: 'This link doesn’t exist (anymore).',
     loading: 'Loading …',

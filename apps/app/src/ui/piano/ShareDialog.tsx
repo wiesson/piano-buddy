@@ -6,8 +6,9 @@ import { Input } from '@ui-sdk/react/input'
 import { t } from '@piano/core/i18n'
 import { FIELD_CHARS, cleanField, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { CloseIcon } from '@piano/ui/shared/icons'
+import { hitsAvailable, shareShort } from '../hits/hitsApi'
 import { CheckIcon, LinkIcon, LinkedInIcon, ShareIcon, XLogoIcon } from './pianoIcons'
-import type { LibraryPiece } from './pieces'
+import { isOwnPiece, type LibraryPiece } from './pieces'
 
 /** Nur Felder, die im Dialog bearbeitet wurden, so wie eingegeben; die anderen fehlen. */
 export type ShareFields = { handle?: string; model?: string }
@@ -32,7 +33,7 @@ function useSettled<T>(value: T, ms: number): T {
   return settled
 }
 
-// Der rohe Link gilt sofort, der kurze kommt nach einer Tipp-Pause nach.
+// Der rohe Link gilt sofort, der komprimierte nach einer Tipp-Pause, der Kurzlink (/app/s/<id>) sobald der Server ihn hat.
 function useShareUrl(piece: LibraryPiece, model: string | undefined, handle: string | undefined): string {
   const shared = useMemo(
     () => ({ title: piece.title, bpm: piece.bpm, notes: piece.notes, model, handle }),
@@ -42,17 +43,29 @@ function useShareUrl(piece: LibraryPiece, model: string | undefined, handle: str
   useEffect(() => {
     let cancelled = false
     setUrl(shareUrl(encodePieceRaw(shared)))
+    let short = false
     const timer = window.setTimeout(() => {
       encodePiece(shared).then(
         (code) => {
-          if (!cancelled) setUrl(shareUrl(code))
+          if (!cancelled && !short) setUrl(shareUrl(code))
         },
         () => {},
       )
     }, 150)
+    // Erst nach einer längeren Pause: Sonst speicherte jeder Tastendruck im Handle ein eigenes Stück
+    const shortTimer = hitsAvailable()
+      ? window.setTimeout(() => {
+          void shareShort(encodePieceRaw(shared)).then((link) => {
+            if (cancelled || !link) return
+            short = true
+            setUrl(link)
+          })
+        }, 700)
+      : 0
     return () => {
       cancelled = true
       window.clearTimeout(timer)
+      window.clearTimeout(shortTimer)
     }
   }, [shared])
   return url
@@ -63,11 +76,13 @@ function ShareForm({
   handle: ownHandle,
   latest,
   onCommit,
+  onSubmit,
 }: {
   piece: LibraryPiece
   handle: string
   latest: RefObject<ShareFields | null>
   onCommit: (piece: LibraryPiece, fields: ShareFields) => void
+  onSubmit?: (piece: LibraryPiece, fields: ShareFields) => void
 }) {
   const [handleInput, setHandleInput] = useState(() => {
     const start = piece.imported ? piece.handle : ownHandle
@@ -217,6 +232,12 @@ function ShareForm({
           </Button>
         )}
       </div>
+      {onSubmit && hitsAvailable() && isOwnPiece(piece) && (
+        <Button className="piano-btn piano-share-btn piano-share-submit" onClick={() => onSubmit(piece, fields)}>
+          {t.hits.submit}
+        </Button>
+      )}
+      {hitsAvailable() && <p className="piano-share-stored">{t.hits.stored}</p>}
       <span className="piano-share-status" role="status">
         {copied ? t.piano.linkCopied : ''}
       </span>
@@ -243,6 +264,7 @@ export function ShareDialog({
   finalFocus,
   onOpenChange,
   onCommit,
+  onSubmit,
 }: {
   piece: LibraryPiece | undefined
   open: boolean
@@ -251,6 +273,7 @@ export function ShareDialog({
   finalFocus: () => HTMLElement | null
   onOpenChange: (open: boolean) => void
   onCommit: (piece: LibraryPiece, fields: ShareFields) => void
+  onSubmit?: (piece: LibraryPiece, fields: ShareFields) => void
 }) {
   const latest = useRef<ShareFields | null>(null)
   return (
@@ -264,7 +287,7 @@ export function ShareDialog({
     >
       <DialogBackdrop className="piano-share-backdrop" />
       <DialogContent className="piano-share" finalFocus={finalFocus}>
-        {piece && <ShareForm key={session} piece={piece} handle={handle} latest={latest} onCommit={onCommit} />}
+        {piece && <ShareForm key={session} piece={piece} handle={handle} latest={latest} onCommit={onCommit} onSubmit={onSubmit} />}
       </DialogContent>
     </Dialog>
   )

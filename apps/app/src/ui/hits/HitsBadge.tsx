@@ -3,6 +3,7 @@ import { useQuery } from 'convex/react'
 import { t } from '@piano/core/i18n'
 import { monthKey } from '@piano/core/music/hits'
 import { api } from '../../../../../convex/_generated/api'
+import { hitsAvailable } from './hitsApi'
 import '../../styles/hits.css'
 
 function Badge() {
@@ -17,6 +18,6 @@ function Badge() {
 }
 
 /** Oben rechts auf /app/piano: „Hits“ und der aktuelle Erste, live. Ohne Convex nichts. */
-export function HitsBadge({ synced }: { synced: boolean }) {
-  return synced ? <Badge /> : null
+export function HitsBadge() {
+  return hitsAvailable() ? <Badge /> : null
 }

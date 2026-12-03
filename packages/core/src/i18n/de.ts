@@ -721,7 +721,6 @@ export const de = {
     hiddenPiece: 'Dieses Stück lässt sich nicht einreichen',
     offline: 'Gerade nicht erreichbar, bitte später nochmal',
     voteClosed: 'Dieser Monat ist schon abgeschlossen',
-    handleHint: 'Für den Song des Monats zählt nur ein X-Handle, etwa @wiesson.',
     stored: 'Geteilte Stücke speichern wir.',
     notFound: 'Diesen Link gibt es nicht (mehr).',
     loading: 'Lädt …',
