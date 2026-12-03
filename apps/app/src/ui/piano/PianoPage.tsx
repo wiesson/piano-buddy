@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { registerTools } from '@ui-sdk/react/agent'
 import { createParts } from '@ui-sdk/react/primitive'
-import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voice } from '@piano/core/audio/audio'
 import { t } from '@piano/core/i18n'
@@ -28,15 +28,12 @@ type KeyLayout = {
   blacks: { midi: number; leftPct: number; widthPct: number }[]
 }
 
-const VOICE_KEY = 'piano.voice'
+/** Früher drei Klänge unter 'piano.voice'; jetzt ein Schalter, Standard ist Bühne. */
+const CONCERT_KEY = 'piano.concert'
+const OLD_VOICE_KEY = 'piano.voice'
 const LAST_KEY = 'piano.last'
 const LOOP_KEY = 'piano.loop'
 const LEAD_SEC = 0.12
-const VOICES: { value: Voice; label: string }[] = [
-  { value: 'grand', label: 'Flügel' },
-  { value: 'stage', label: 'Bühne' },
-  { value: 'deep', label: 'Wumms' },
-]
 
 type Clock = { startMs: number; spb: number; total: number }
 
@@ -87,8 +84,12 @@ function writeStored(key: string, value: string) {
 }
 
 function initialVoice(): Voice {
-  const stored = readStored(VOICE_KEY)
-  return stored === 'grand' || stored === 'stage' ? stored : 'deep'
+  return readStored(CONCERT_KEY) === '1' ? 'deep' : 'stage'
+}
+
+function clockLabel(sec: number): string {
+  const s = Math.max(0, Math.floor(sec))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
 function isTextField(target: EventTarget | null): boolean {
@@ -104,10 +105,12 @@ function totalBeats(piece: NormalizedPiece): number {
   return piece.notes.reduce((max, n) => Math.max(max, n.beat + n.dur), 0)
 }
 
+function lengthSec(piece: NormalizedPiece): number {
+  return (totalBeats(piece) * 60) / piece.bpm
+}
+
 function lengthLabel(piece: NormalizedPiece): string {
-  const beats = totalBeats(piece)
-  const sec = Math.round((beats * 60) / piece.bpm)
-  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+  return clockLabel(Math.round(lengthSec(piece)))
 }
 
 export function PianoPage() {
@@ -120,6 +123,8 @@ export function PianoPage() {
   const [title, setTitle] = useState('')
   const [bpm, setBpm] = useState(90)
   const [lastPlayed, setLastPlayed] = useState('')
+  const [summary, setSummary] = useState('')
+  const [length, setLength] = useState(0)
   const [audioState, setAudioState] = useState<'idle' | 'suspended' | 'running'>('idle')
   const [active, setActive] = useState<Map<number, ActiveHand>>(() => new Map())
   const [progress, setProgress] = useState(0)
@@ -172,9 +177,19 @@ export function PianoPage() {
   useEffect(() => {
     voiceRef.current = voice
     setVoice(voice)
-    writeStored(VOICE_KEY, voice)
+    writeStored(CONCERT_KEY, voice === 'deep' ? '1' : '0')
     void getPiano().load.catch(() => {})
   }, [voice])
+
+  // Üben und Website hören den trockenen Flügel: beim Verlassen zurückstellen.
+  useEffect(() => {
+    try {
+      localStorage.removeItem(OLD_VOICE_KEY)
+    } catch {
+      // egal
+    }
+    return () => setVoice('grand')
+  }, [])
 
   useEffect(() => writeStored(LOOP_KEY, loop ? '1' : '0'), [loop])
 
@@ -240,6 +255,8 @@ export function PianoPage() {
           setHighlight(titleKey(piece.title))
           setTitle(piece.title)
           setBpm(piece.bpm)
+          setLength(lengthSec(piece))
+          setSummary(`Geteilt · ${lengthLabel(piece)} · zum Hören auf Abspielen tippen`)
           lastTitleRef.current = piece.title
           setLastTitle(piece.title)
           setLastPlayed(`Geteilt · ${lengthLabel(piece)} · zum Hören auf Abspielen tippen`)
@@ -444,6 +461,8 @@ export function PianoPage() {
       if (save) savePiece(piece)
       setTitle(piece.title)
       setBpm(piece.bpm)
+      setLength(lengthSec(piece))
+      setSummary(`${lengthLabel(piece)} · ${piece.bpm} BPM · ${piece.notes.length} Noten`)
       setHighlight(titleKey(piece.title))
       lastTitleRef.current = piece.title
       setLastTitle(piece.title)
@@ -612,14 +631,25 @@ export function PianoPage() {
       />
 
       <main className="piano-stage">
-        <div className="piano-status" aria-live="polite">
+        <div className="piano-status">
           <span className={`piano-badge${webmcp ? ' ready' : ''}`}>
             {webmcp ? 'WebMCP bereit' : 'UI SDK bereit'}
           </span>
-          <h2 className="piano-title">{title || 'Bereit für ein Stück'}</h2>
+          <h2 className="piano-title" aria-live="polite">{title || 'Bereit für ein Stück'}</h2>
           <p className="piano-meta">
-            {playing ? `${bpm} BPM${loop ? ' · endlos' : ''}` : paused ? 'Pausiert · Leertaste zum Weiterspielen' : lastPlayed || `${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)}`}
-            {activeLabels ? ` · ${activeLabels}` : ''}
+            {playing || paused ? (
+              <>
+                {paused ? 'Pausiert' : `${bpm} BPM`} ·{' '}
+                <span className="piano-time">
+                  {clockLabel(Math.min(progress * length, Math.round(length)))} / {clockLabel(Math.round(length))}
+                </span>
+              </>
+            ) : (
+              summary || `${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)}`
+            )}
+          </p>
+          <p className="piano-live" aria-hidden="true">
+            {playing ? '' : activeLabels || (paused ? 'Leertaste: weiter' : '')}
           </p>
           <div className="piano-progress" aria-hidden="true">
             <span className="piano-progress-fill" style={{ transform: `scaleX(${playing || paused ? progress : 0})` }} />
@@ -639,19 +669,17 @@ export function PianoPage() {
             <Toggle className="piano-btn piano-loop" aria-label="Endlos" pressed={loop} onPressedChange={setLoop}>
               Endlos
             </Toggle>
-            <SegmentedControl
-              className="piano-voice"
-              aria-label="Klang"
-              value={voice}
-              onValueChange={(v) => v && changeVoice(v as Voice)}
-            >
-              <SegmentedControlIndicator className="piano-voice-indicator" />
-              {VOICES.map((v) => (
-                <SegmentedControlItem key={v.value} value={v.value} className="piano-voice-item">
-                  {v.label}
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
+            <label className="piano-concert">
+              <Switch
+                className="piano-switch"
+                aria-label="Konzert"
+                checked={voice === 'deep'}
+                onCheckedChange={(on) => changeVoice(on ? 'deep' : 'stage')}
+              >
+                <SwitchThumb className="piano-switch-thumb" />
+              </Switch>
+              <span aria-hidden="true">Konzert</span>
+            </label>
           </div>
           {audioState !== 'running' && (
             <button type="button" className="piano-unlock" onClick={enableAudio}>
