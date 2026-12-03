@@ -120,16 +120,23 @@ export function HitsPage({ month: asked }: { month?: string }) {
   const [mine, setMine] = useState<Set<string>>(() => new Set())
   const player = usePreviewPlayer()
   const codes = useRef(new Map<string, string>())
+  // Jeder Klick zieht eine Nummer: Ein Stück, das noch lädt, spielt nicht mehr, wenn inzwischen ein anderes dran ist
+  const ticket = useRef(0)
 
   useEffect(() => {
     void myDevice().then(setDevice)
+    return () => {
+      ticket.current += 1
+    }
   }, [])
 
   const play = async (e: Entry) => {
+    const mine = ++ticket.current
     if (player.current === e.id) return player.stop()
     let code = codes.current.get(e.id)
     if (!code) {
       const piece = await convex.query(api.hits.piece, { id: e.id }).catch(() => null)
+      if (mine !== ticket.current) return
       if (!piece) return toast(t.hits.notFound, { type: 'error' })
       code = piece.code
       codes.current.set(e.id, code)

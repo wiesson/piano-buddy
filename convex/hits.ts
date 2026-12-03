@@ -67,15 +67,32 @@ function newShortId(): string {
 }
 
 /** Gleicher Code, gleicher Link: Ein Stück wird nur einmal gespeichert, egal wie oft es geteilt wird. */
-async function storePiece(ctx: MutationCtx, g: Gate, p: typeof pieceArgs.type): Promise<Doc<'sharedPieces'> | 'rate'> {
+type Limit = [name: 'shareDevice' | 'shareIp' | 'submitDevice' | 'submitIp' | 'voteIp', key: string]
+
+/** Erst alle Grenzen prüfen, dann verbrauchen: Ein abgelehnter Aufruf kostet kein Kontingent. */
+async function spend(ctx: MutationCtx, limits: Limit[]): Promise<boolean> {
+  for (const [name, key] of limits) {
+    if (!(await limiter.check(ctx, name, { key })).ok) return false
+  }
+  for (const [name, key] of limits) await limiter.limit(ctx, name, { key })
+  return true
+}
+
+/** Speichert ein Stück (oder findet es wieder) und verbraucht dabei die Grenzen in `also` mit. */
+async function storePiece(
+  ctx: MutationCtx,
+  g: Gate,
+  p: typeof pieceArgs.type,
+  also: Limit[] = [],
+): Promise<Doc<'sharedPieces'> | 'rate' | 'hidden'> {
   const existing = await ctx.db
     .query('sharedPieces')
     .withIndex('by_codeHash', (q) => q.eq('codeHash', p.codeHash))
     .first()
+  if (existing?.hidden) return 'hidden'
+  const limits: Limit[] = existing ? also : [['shareDevice', g.device], ['shareIp', g.ip], ...also]
+  if (!(await spend(ctx, limits))) return 'rate'
   if (existing) return existing
-  const device = await limiter.limit(ctx, 'shareDevice', { key: g.device })
-  const ip = device.ok ? await limiter.limit(ctx, 'shareIp', { key: g.ip }) : device
-  if (!ip.ok) return 'rate'
   let shortId = newShortId()
   while (await ctx.db.query('sharedPieces').withIndex('by_shortId', (q) => q.eq('shortId', shortId)).first()) {
     shortId = newShortId()
@@ -86,12 +103,16 @@ async function storePiece(ctx: MutationCtx, g: Gate, p: typeof pieceArgs.type): 
 
 export const share = mutation({
   args: { ...gate, piece: pieceArgs },
-  returns: v.union(v.object({ ok: v.literal(true), id: v.string() }), v.object({ ok: v.literal(false), reason: v.literal('rate') })),
+  returns: v.union(
+    v.object({ ok: v.literal(true), id: v.string() }),
+    v.object({ ok: v.literal(false), reason: v.union(v.literal('rate'), v.literal('hidden')) }),
+  ),
   handler: async (ctx, { piece, ...g }) => {
     checkGate(g)
     checkPiece(piece)
     const stored = await storePiece(ctx, g, piece)
-    return stored === 'rate' ? { ok: false as const, reason: 'rate' as const } : { ok: true as const, id: stored.shortId }
+    // Ein ausgeblendetes Stück bekommt keinen Kurzlink, der ins Leere führt
+    return typeof stored === 'string' ? { ok: false as const, reason: stored } : { ok: true as const, id: stored.shortId }
   },
 })
 
@@ -118,12 +139,11 @@ export const submit = mutation({
       if (twin.deviceHash !== g.device) return { ok: false as const, reason: 'duplicate' as const }
       return { ok: true as const, id: twin.shortId, month, already: true }
     }
-    const device = await limiter.limit(ctx, 'submitDevice', { key: g.device })
-    const ip = device.ok ? await limiter.limit(ctx, 'submitIp', { key: g.ip }) : device
-    if (!ip.ok) return { ok: false as const, reason: 'rate' as const }
-    const stored = await storePiece(ctx, g, piece)
-    if (stored === 'rate') return { ok: false as const, reason: 'rate' as const }
-    if (stored.hidden) return { ok: false as const, reason: 'hidden' as const }
+    const stored = await storePiece(ctx, g, piece, [
+      ['submitDevice', g.device],
+      ['submitIp', g.ip],
+    ])
+    if (typeof stored === 'string') return { ok: false as const, reason: stored }
     await ctx.db.insert('hitEntries', {
       pieceId: stored._id,
       shortId: stored.shortId,
@@ -163,8 +183,7 @@ export const vote = mutation({
       .withIndex('by_entry_device', (q) => q.eq('entryId', row._id).eq('deviceHash', g.device))
       .first()
     if (mine) return { ok: true as const, votes: row.votes, already: true }
-    const limit = await limiter.limit(ctx, 'voteIp', { key: g.ip })
-    if (!limit.ok) return { ok: false as const, reason: 'rate' as const }
+    if (!(await spend(ctx, [['voteIp', g.ip]]))) return { ok: false as const, reason: 'rate' as const }
     await ctx.db.insert('hitVotes', { entryId: row._id, month: row.month, deviceHash: g.device, ipHash: g.ip, at: Date.now() })
     await ctx.db.patch(row._id, { votes: row.votes + 1 })
     return { ok: true as const, votes: row.votes + 1, already: false }
@@ -222,9 +241,11 @@ async function ranked(ctx: { db: QueryCtx['db'] }, month: string) {
     .query('hitEntries')
     .withIndex('by_month_votes', (q) => q.eq('month', month))
     .order('desc')
+    // Ausgeblendete vor dem Abschneiden aussortieren, sonst verdrängen sie sichtbare Einträge
+    .filter((q) => q.neq(q.field('hidden'), true))
     .take(BOARD_LIMIT)
   // Gleichstand: Wer früher eingereicht hat, steht vorn
-  return rows.filter((r) => !r.hidden).sort((a, b) => b.votes - a.votes || a.createdAt - b.createdAt)
+  return rows.sort((a, b) => b.votes - a.votes || a.createdAt - b.createdAt)
 }
 
 const view = (r: Doc<'hitEntries'>) => ({
@@ -291,7 +312,9 @@ export const months = query({
   args: {},
   returns: v.array(v.object({ month: v.string(), entries: v.number() })),
   handler: async (ctx) =>
-    (await ctx.db.query('hitMonths').withIndex('by_month').order('desc').take(60)).map((m) => ({ month: m.month, entries: m.entries })),
+    (await ctx.db.query('hitMonths').withIndex('by_month').order('desc').take(60))
+      .filter((m) => m.entries > 0)
+      .map((m) => ({ month: m.month, entries: m.entries })),
 })
 
 /** Wofür dieses Gerät im Monat schon +1 gegeben hat (Hash wie im Worker: deviceHash aus @piano/core) */
@@ -334,7 +357,13 @@ export const hide = internalMutation({
     if (!p) return { ok: false, entries: 0 }
     await ctx.db.patch(p._id, { hidden })
     const entries = await ctx.db.query('hitEntries').withIndex('by_piece', (q) => q.eq('pieceId', p._id)).collect()
-    for (const e of entries) await ctx.db.patch(e._id, { hidden })
+    for (const e of entries) {
+      // Nur echte Wechsel zählen: zweimal ausblenden zieht nicht doppelt ab
+      if ((e.hidden ?? false) === hidden) continue
+      await ctx.db.patch(e._id, { hidden })
+      const m = await ctx.db.query('hitMonths').withIndex('by_month', (q) => q.eq('month', e.month)).first()
+      if (m) await ctx.db.patch(m._id, { entries: Math.max(0, m.entries + (hidden ? -1 : 1)) })
+    }
     return { ok: true, entries: entries.length }
   },
 })

@@ -130,7 +130,13 @@ describe('Song des Monats', () => {
     if (!sub.ok) throw new Error('submit failed')
     const { internal } = await import('./_generated/api')
     await t.mutation(internal.hits.hide, { id: sub.id })
+    await t.mutation(internal.hits.hide, { id: sub.id })
     expect(await t.query(api.hits.piece, { id: sub.id })).toBeNull()
     expect(await t.query(api.hits.board, { month: '2026-12' })).toEqual([])
+    expect(await t.query(api.hits.months, {})).toEqual([])
+    // Wer es erneut teilt, bekommt keinen Kurzlink ins Leere
+    expect(await t.mutation(api.hits.share, { ...(await gate('b', 'ip-2')), piece: await prep(tune('Spam')) })).toEqual({ ok: false, reason: 'hidden' })
+    await t.mutation(internal.hits.hide, { id: sub.id, hidden: false })
+    expect(await t.query(api.hits.months, {})).toEqual([{ month: '2026-12', entries: 1 }])
   })
 })

@@ -32,6 +32,8 @@ async function convex<T>(env: HitsEnv, kind: 'query' | 'mutation', path: string,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path, args, format: 'json' }),
+    // Hängt Convex, wartet weder die Vorschau für X noch der Besucher
+    signal: AbortSignal.timeout(3000),
   })
   const body = (await res.json()) as { status: string; value?: T; errorMessage?: string }
   if (body.status !== 'success') throw new Error(body.errorMessage ?? `convex ${res.status}`)
@@ -57,8 +59,9 @@ export async function handleHitsApi(request: Request, env: HitsEnv): Promise<Res
   if (request.method !== 'POST' || !['share', 'submit', 'vote'].includes(action)) return json({ error: 'not found' }, 404)
   // Nur die eigene Seite: Ein fremdes Skript im Browser soll nicht im Namen der Besucher abstimmen
   const origin = request.headers.get('Origin')
-  if (origin && new URL(origin).host !== url.host) return json({ error: 'forbidden' }, 403)
-  if (!env.HITS_SECRET || !env.CONVEX_URL) return json({ error: 'unavailable' }, 503)
+  if (origin && origin !== url.origin) return json({ error: 'forbidden' }, 403)
+  // Ohne Salz wären IP-Hashes zurückrechenbar: dann lieber gar nicht
+  if (!env.HITS_SECRET || !env.CONVEX_URL || !env.HITS_IP_SALT) return json({ error: 'unavailable' }, 503)
 
   let body: Body
   try {
@@ -68,7 +71,7 @@ export async function handleHitsApi(request: Request, env: HitsEnv): Promise<Res
   }
   const device = typeof body.device === 'string' ? body.device : ''
   if (!HEX_HASH.test(device)) return json({ error: 'bad request' }, 400)
-  const ip = await sha256(`${env.HITS_IP_SALT ?? ''}:${request.headers.get('CF-Connecting-IP') ?? 'local'}`)
+  const ip = await sha256(`${env.HITS_IP_SALT}:${request.headers.get('CF-Connecting-IP') ?? 'local'}`)
   const gate = { secret: env.HITS_SECRET, device, ip }
 
   try {
