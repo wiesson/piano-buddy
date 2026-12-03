@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json && vp build",
     "build:ios": "CAP=1 vp build --mode ios && cap sync ios",
     "preview": "vp preview --port 5198",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p worker/tsconfig.json",
     "test": "echo 'Tests der App-Logik liegen in @piano/core'",
     "test:flows": "node --test e2e/interaction.e2e.mjs",
     "deploy:worker": "wrangler deploy"
@@ -19,6 +19,8 @@
     "@capacitor/ios": "8.6.2",
     "@piano/core": "workspace:*",
     "@piano/ui": "workspace:*",
+    "@takumi-rs/helpers": "2.22.1",
+    "@takumi-rs/wasm": "2.22.1",
     "@tanstack/react-router": "catalog:",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
@@ -39,7 +41,7 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plugin-pwa": "^2.0.0",
-    "wrangler": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:"
   }
 }

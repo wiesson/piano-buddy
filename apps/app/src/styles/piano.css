@@ -640,6 +640,40 @@
   background: color-mix(in srgb, var(--fg) 85%, var(--bg));
 }
 
+/* Geteiltes Stück, noch nicht gespielt: Abspielen ist die eine Handlung auf der Seite */
+.piano-btn-hero {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 10px 28px 10px 22px;
+  font-size: 17px;
+  font-weight: 600;
+  background: var(--hand-r);
+  color: #241a17;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--hand-r) 45%, transparent);
+  animation: piano-hero-pulse 1.8s ease-out infinite;
+}
+
+.piano-btn-hero:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hand-r) 88%, white);
+}
+
+@keyframes piano-hero-pulse {
+  70% {
+    box-shadow: 0 0 0 12px color-mix(in srgb, var(--hand-r) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--hand-r) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piano-btn-hero {
+    animation: none;
+  }
+}
+
 .piano-loop[aria-pressed='true'] {
   background: color-mix(in srgb, var(--hand-r) 28%, var(--bg-2));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hand-r) 70%, transparent);

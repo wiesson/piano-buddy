@@ -8,8 +8,13 @@
     { "pattern": "piano.wiesson.dev/app*", "zone_name": "wiesson.dev" }
   ],
   "workers_dev": false,
+  // Der Worker läuft nur für geteilte Stücke (eigene Metatags) und ihre Vorschaubilder, alles andere sind Dateien.
+  "main": "worker/index.ts",
+  "rules": [{ "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/app/piano", "/app/og/*"]
   }
 }

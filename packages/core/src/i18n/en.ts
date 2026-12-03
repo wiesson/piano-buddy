@@ -689,6 +689,7 @@ export const en: Messages = {
     pause: 'Pause',
     resume: 'Resume',
     again: 'Play again',
+    play: 'Play',
     stop: 'Stop',
     loop: 'Loop',
     concert: 'Concert',

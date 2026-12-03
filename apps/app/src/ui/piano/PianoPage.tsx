@@ -123,8 +123,11 @@ function isTextField(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
+// Der Code steht in der Abfrage, nicht im Anker: So liest der Worker ihn und baut die Vorschau für X und LinkedIn.
+// In der iOS-App (capacitor://) zeigen Links auf die Website.
 function shareUrl(code: string): string {
-  return `${window.location.origin}${window.location.pathname}#s=${code}`
+  const origin = window.location.protocol.startsWith('http') ? window.location.origin : 'https://pianobuddy.fyi'
+  return `${origin}/app/piano?s=${code}`
 }
 
 function totalBeats(piece: NormalizedPiece): number {
@@ -163,6 +166,7 @@ export function PianoPage() {
   const [shownLink, setShownLink] = useState<{ id: string; url: string } | null>(null)
   const [listRef, fade] = useScrollFade(library.length)
   const [promptShown, setPromptShown] = useState(false)
+  const [sharedFresh, setSharedFresh] = useState(false)
 
   const timersRef = useRef<number[]>([])
   const rafRef = useRef(0)
@@ -267,13 +271,14 @@ export function PianoPage() {
     }
   }, [library])
 
-  // Geteilter Link: #s=… wird ein Stück der eigenen Liste, der Anker verschwindet wieder.
+  // Geteilter Link: ?s=… (oder der ältere Anker #s=…) wird ein Stück der eigenen Liste, die Adresse wird wieder kurz.
   useEffect(() => {
     const open = () => {
-      const match = /^#s=([A-Za-z0-9_-]+)$/.exec(window.location.hash)
-      if (!match) return
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
-      decodePiece(match[1], t.piano.untitled).then(
+      const code =
+        new URLSearchParams(window.location.search).get('s') ?? /^#s=([A-Za-z0-9_-]+)$/.exec(window.location.hash)?.[1]
+      if (!code) return
+      window.history.replaceState(window.history.state, '', window.location.pathname)
+      decodePiece(code, t.piano.untitled).then(
         (piece) => {
           const { pieces } = upsertPiece(libraryRef.current, piece)
           libraryRef.current = pieces
@@ -286,6 +291,7 @@ export function PianoPage() {
           lastTitleRef.current = piece.title
           setLastTitle(piece.title)
           setLastPlayed(`Shared via link · ${lengthLabel(piece)} · not played yet`)
+          setSharedFresh(true)
         },
         (err: unknown) => flash(t.piano.linkError[err instanceof ShareError ? err.code : 'invalid']),
       )
@@ -607,11 +613,16 @@ export function PianoPage() {
     if (piece) handlePlayPiece(piece)
   }, [handlePlayPiece, lastTitle])
 
+  useEffect(() => {
+    if (playing) setSharedFresh(false)
+  }, [playing])
+
   const primary = playing
     ? { label: t.piano.pause, run: pause, disabled: false }
     : paused
       ? { label: t.piano.resume, run: resume, disabled: false }
-      : { label: t.piano.again, run: replay, disabled: library.length === 0 }
+      : { label: sharedFresh ? t.piano.play : t.piano.again, run: replay, disabled: library.length === 0 }
+  const hero = sharedFresh && !playing && !paused
 
   const pressPointer = useCallback(
     (midi: number) => {
@@ -719,11 +730,12 @@ export function PianoPage() {
           </div>
           <div className="piano-controls">
             <Button
-              className="piano-btn piano-btn-primary"
+              className={hero ? 'piano-btn piano-btn-primary piano-btn-hero' : 'piano-btn piano-btn-primary'}
               aria-label={primary.label}
               disabled={primary.disabled}
               onClick={() => void primary.run()}
             >
+              {hero && <PlayIcon />}
               {primary.label}
             </Button>
             <Button className="piano-btn" aria-label={t.piano.stop} disabled={!playing && !paused} onClick={stop}>

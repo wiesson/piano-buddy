@@ -694,6 +694,7 @@ export const de = {
     pause: 'Pause',
     resume: 'Weiter',
     again: 'Nochmal',
+    play: 'Abspielen',
     stop: 'Stop',
     loop: 'Endlos',
     concert: 'Konzert',

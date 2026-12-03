@@ -15,3 +15,4 @@ reports/
 research_notes/
 .env.local
 storybook-static
+.wrangler
