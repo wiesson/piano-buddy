@@ -1,17 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { LESSONS, type Lesson } from '@piano/core/music/lessons'
-import { lessonDone, nextLesson, recommendedVersion, totals } from '@piano/core/practice/progress'
-import { PIECE_ORDER, parseVersionId, versionsOf } from '@piano/core/music/versions'
-import { t, localized } from '@piano/core/i18n'
+import { t } from '@piano/core/i18n'
 import { Logo } from '@piano/ui/shared/icons'
 import { AboutDialog } from '@piano/ui/shared/AboutDialog'
-import { LessonRow } from '@piano/ui/home/LessonRow'
 import { SongGallery } from '@piano/ui/home/SongGallery'
 import { illustration } from '@piano/ui/illustrations'
 import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { AmbientPlayer } from './AmbientPlayer'
 import { Faq } from './Faq'
-import { RollPreview } from './RollPreview'
 import { SiteFooter } from './SiteFooter'
 import { LaunchSection } from './LaunchSection'
 
@@ -19,28 +15,20 @@ import { LaunchSection } from './LaunchSection'
 const TryPiano = lazy(() => import('./TryPiano'))
 
 /**
- * Startseite auf Papier, Aufbau nach monet.directory und Kontor: das Bild füllt den ersten
- * Bildschirm und zieht sich beim Scrollen zur Karte zusammen (home.css, scroll-getrieben, ohne
- * Unterstützung statisch), die Leiste fährt mit nach oben. Darunter Methode, Lernpfad, Bedarf,
- * Fragen, Fuß. Wer schon geübt hat, kommt mit einem Tipp weiter: Hero-Knopf und Leiste öffnen
- * das nächste Stück.
+ * Startseite auf Papier: das Bild füllt den ersten Bildschirm und zieht sich beim Scrollen zur
+ * Karte zusammen (home.css, scroll-getrieben, ohne Unterstützung statisch). Darunter Methode,
+ * Ausprobieren, Stücke als illustrierte Kacheln (zustandslos, ohne Fortschrittsraster), Bedarf,
+ * App-Warteliste, Fragen und Fuß.
  */
 const APP_URL = '/app/'
 
 export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
   useThemeColor('#fbf7ef')
-  const next = nextLesson()
-  const showcase = LESSONS.find((l) => l.id === 'ode') ?? LESSONS[LESSONS.length - 1]
-  const { total, learned, clean } = totals()
-  const started = clean > 0
-  const target = next ?? LESSONS[0]
-  const cta = !started ? t.home.start : next ? t.home.continueWith(localized(next.title)) : t.home.practiceAgain
-  const open = () => onOpen(target)
 
   return (
     <div className="home paper">
       <header className="pb-bar">
-        <a className="pb-brand pb-reveal" href="#top" aria-label={t.appName}>
+        <a className="pb-brand" href="#top" aria-label={t.appName}>
           <Logo size={24} />
           <span>{t.appName}</span>
         </a>
@@ -56,27 +44,22 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
       <div className="pb-dock-layer">
         <div className="pb-dock">
           <nav className="pb-pill" aria-label={t.home.dockLabel}>
-            <a href="#path">
-              <PathIcon />
-              {t.home.dock.path}
-            </a>
             <a href="#songs">
               <SongsIcon />
               {t.home.dock.songs}
+            </a>
+            <a href="#try">
+              <TryIcon />
+              {t.home.dock.try}
             </a>
             <a href="#method">
               <StepsIcon />
               {t.home.dock.method}
             </a>
-            <a href="#launch">
-              <AppIcon />
-              {t.home.dock.app}
-            </a>
             <a href="#faq">
               <HelpIcon />
               {t.home.dock.faq}
             </a>
-            <AboutDialog label={t.home.dock.about} className="pb-pill-item" />
             <a className="is-lit" href={APP_URL}>
               {t.home.openApp}
             </a>
@@ -86,7 +69,7 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
 
       <div className="pb-journey" id="top">
         <div className="pb-stage" aria-hidden="true">
-          <img className="pb-stage-img" src={illustration("hero.jpg")} alt="" />
+          <img className="pb-stage-img" src={illustration('hero.jpg')} alt="" />
         </div>
         <div className="pb-journey-content">
           <section className="pb-intro" aria-labelledby="pb-title">
@@ -95,21 +78,14 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
             </h1>
             <p className="pb-lede">{t.home.lede}</p>
             <div className="pb-hero-actions">
-              <button type="button" className="pb-btn pb-btn-primary" onClick={open}>
-                {cta}
-              </button>
-              <a className="pb-btn pb-btn-ghost" href="#method">
-                {t.home.how}
+              <a className="pb-btn pb-btn-primary" href={APP_URL}>
+                {t.home.start}
+              </a>
+              <a className="pb-btn pb-btn-ghost" href="#try">
+                {t.home.tryCta}
               </a>
             </div>
-            <p className="pb-mono pb-stats">
-              {started ? t.home.stats(learned, total, clean) : t.home.statsNew(LESSONS.length)}
-            </p>
-            <a className="pb-launch-pill" href="#launch">
-              <AppIcon />
-              <span>{t.launch.heroPill}</span>
-              <span aria-hidden="true">→</span>
-            </a>
+            <p className="pb-mono pb-stats">{t.home.statsNew(LESSONS.length)}</p>
           </section>
         </div>
       </div>
@@ -142,41 +118,11 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
           </div>
         </section>
 
-        <LaunchSection />
-
-        <section id="path" className="pb-section">
-          <div className="pb-split">
-            <div className="pb-split-aside">
-              <RollPreview lesson={showcase} onOpen={() => onOpen(showcase)} />
-            </div>
-            <div className="pb-split-main">
-              <h2 className="pb-h2">{t.home.pathTitle}</h2>
-              <p className="pb-body">{t.home.pathLede}</p>
-              <ol className="pb-path">
-                {PIECE_ORDER.map((pieceId, i) => {
-                  const versions = versionsOf(pieceId)
-                  return (
-                    <LessonRow
-                      key={pieceId}
-                      lesson={recommendedVersion(pieceId)}
-                      index={i}
-                      done={lessonDone(versions[versions.length - 1])}
-                      isNext={!!next && parseVersionId(next.id).pieceId === pieceId}
-                      onOpen={onOpen}
-                    />
-                  )
-                })}
-              </ol>
-              <p className="pb-note">{t.home.pathNote}</p>
-            </div>
-          </div>
-        </section>
-
         <section id="songs" className="pb-section">
           <div className="pb-wide">
-            <h2 className="pb-h2 pb-center">{t.home.songsTitle}</h2>
-            <p className="pb-body pb-center">{t.home.songsLede}</p>
-            <SongGallery onOpen={onOpen} />
+            <h2 className="pb-h2 pb-center">{t.home.pathTitle}</h2>
+            <p className="pb-body pb-center">{t.home.websiteSongsLede}</p>
+            <SongGallery onOpen={onOpen} showProgress={false} />
           </div>
         </section>
 
@@ -190,6 +136,8 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
             ))}
           </div>
         </section>
+
+        <LaunchSection />
 
         <Faq />
       </main>
@@ -225,22 +173,21 @@ const dockIcon = {
   'aria-hidden': true,
 }
 
-function PathIcon() {
-  return (
-    <svg {...dockIcon}>
-      <circle cx="6" cy="6" r="2" />
-      <circle cx="6" cy="18" r="2" />
-      <path d="M6 8v8M11 6h9M11 18h9M11 12h6" />
-    </svg>
-  )
-}
-
 function SongsIcon() {
   return (
     <svg {...dockIcon}>
       <path d="M9 18V5l11-2v13" />
       <circle cx="6" cy="18" r="3" />
       <circle cx="17" cy="16" r="3" />
+    </svg>
+  )
+}
+
+function TryIcon() {
+  return (
+    <svg {...dockIcon}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M9 5v8M15 5v8M9 13v6M15 13v6" />
     </svg>
   )
 }
@@ -259,15 +206,6 @@ function HelpIcon() {
       <circle cx="12" cy="12" r="9" />
       <path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.7c0 1.7-2.4 2.1-2.4 3.6" />
       <circle cx="12" cy="17" r="0.6" fill="currentColor" />
-    </svg>
-  )
-}
-
-function AppIcon() {
-  return (
-    <svg {...dockIcon}>
-      <rect x="7" y="3" width="10" height="18" rx="2" />
-      <path d="M11 18h2" />
     </svg>
   )
 }

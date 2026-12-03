@@ -51,10 +51,13 @@ export function SiteFooter() {
           <h3>{f.app}</h3>
           <ul>
             <li>
-              <a href="#path">{f.path}</a>
+              <a href="/app/">{t.home.openApp}</a>
             </li>
             <li>
               <a href="#songs">{t.home.dock.songs}</a>
+            </li>
+            <li>
+              <a href="#try">{t.home.dock.try}</a>
             </li>
             <li>
               <a href="#launch">{t.launch.title}</a>

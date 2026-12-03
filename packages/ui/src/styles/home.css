@@ -312,6 +312,30 @@ body:has(.home) {
     padding-top: calc(6.5rem + var(--sat));
   }
 }
+@media (min-aspect-ratio: 3/4) {
+  .pb-stage::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(
+      to right,
+      rgba(251, 244, 232, 0.92) 0%,
+      rgba(251, 244, 232, 0.78) 34%,
+      rgba(251, 244, 232, 0) 56%
+    );
+  }
+}
+@media (min-width: 960px) {
+  .pb-intro {
+    padding-inline: clamp(24px, 6vw, 110px);
+    max-width: min(calc(34rem + 2 * clamp(24px, 6vw, 110px)), 54vw);
+  }
+  .pb-lede {
+    max-width: 26rem;
+  }
+}
 
 /* ---------- Das Zusammenziehen (scroll-getrieben; ohne Unterstützung statisch) ---------- */
 @keyframes pb-card {
