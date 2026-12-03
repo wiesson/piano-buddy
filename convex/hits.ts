@@ -78,21 +78,15 @@ async function spend(ctx: MutationCtx, limits: Limit[]): Promise<boolean> {
   return true
 }
 
-/** Speichert ein Stück (oder findet es wieder) und verbraucht dabei die Grenzen in `also` mit. */
-async function storePiece(
-  ctx: MutationCtx,
-  g: Gate,
-  p: typeof pieceArgs.type,
-  also: Limit[] = [],
-): Promise<Doc<'sharedPieces'> | 'rate' | 'hidden'> {
+/** Speichert ein Stück oder findet es wieder; nur ein neues kostet Kontingent. */
+async function storePiece(ctx: MutationCtx, g: Gate, p: typeof pieceArgs.type): Promise<Doc<'sharedPieces'> | 'rate' | 'hidden'> {
   const existing = await ctx.db
     .query('sharedPieces')
     .withIndex('by_codeHash', (q) => q.eq('codeHash', p.codeHash))
     .first()
   if (existing?.hidden) return 'hidden'
-  const limits: Limit[] = existing ? also : [['shareDevice', g.device], ['shareIp', g.ip], ...also]
-  if (!(await spend(ctx, limits))) return 'rate'
   if (existing) return existing
+  if (!(await spend(ctx, [['shareDevice', g.device], ['shareIp', g.ip]]))) return 'rate'
   let shortId = newShortId()
   while (await ctx.db.query('sharedPieces').withIndex('by_shortId', (q) => q.eq('shortId', shortId)).first()) {
     shortId = newShortId()
@@ -116,52 +110,78 @@ export const share = mutation({
   },
 })
 
+async function addEntry(ctx: MutationCtx, p: Doc<'sharedPieces'>, month: string, device: string) {
+  await ctx.db.insert('hitEntries', {
+    pieceId: p._id,
+    shortId: p.shortId,
+    month,
+    notesHash: p.notesHash,
+    title: p.title,
+    seconds: p.seconds,
+    bpm: p.bpm,
+    ...(p.model ? { model: p.model } : {}),
+    ...(p.handle ? { handle: p.handle } : {}),
+    votes: 0,
+    deviceHash: device,
+    createdAt: Date.now(),
+  })
+  const m = await ctx.db.query('hitMonths').withIndex('by_month', (q) => q.eq('month', month)).first()
+  if (m) await ctx.db.patch(m._id, { entries: m.entries + 1 })
+  else await ctx.db.insert('hitMonths', { month, entries: 1 })
+}
+
 /**
- * Reicht ein Stück für den laufenden Monat ein. Dieselben Noten (auch unter neuem Titel) nur einmal
- * je Monat; reicht dasselbe Gerät erneut ein, kommt der bestehende Eintrag zurück.
+ * Teilt ein eigenes Stück und stellt es in den laufenden Monat. Dieselben Noten (auch unter neuem
+ * Titel) nur einmal je Monat. Teilt dasselbe Gerät sie erneut, folgt der Eintrag der neuesten
+ * Fassung (Titel, Modell, Handle, Kurzlink); die Stimmen bleiben. Am Tageslimit wird trotzdem
+ * geteilt, nur der Eintrag fällt weg: Dann kommt `id` mit `ok: false` zurück.
  */
 export const submit = mutation({
   args: { ...gate, piece: pieceArgs },
   returns: v.union(
     v.object({ ok: v.literal(true), id: v.string(), month: v.string(), already: v.boolean() }),
-    v.object({ ok: v.literal(false), reason: v.union(v.literal('rate'), v.literal('duplicate'), v.literal('hidden')) }),
+    v.object({
+      ok: v.literal(false),
+      reason: v.union(v.literal('rate'), v.literal('duplicate'), v.literal('hidden')),
+      id: v.optional(v.string()),
+    }),
   ),
   handler: async (ctx, { piece, ...g }) => {
     checkGate(g)
     checkPiece(piece)
+    const stored = await storePiece(ctx, g, piece)
+    if (typeof stored === 'string') return { ok: false as const, reason: stored }
+    const id = stored.shortId
     const month = monthKey(Date.now())
     const twin = await ctx.db
       .query('hitEntries')
       .withIndex('by_month_notes', (q) => q.eq('month', month).eq('notesHash', piece.notesHash))
       .first()
     if (twin) {
-      if (twin.hidden) return { ok: false as const, reason: 'hidden' as const }
-      if (twin.deviceHash !== g.device) return { ok: false as const, reason: 'duplicate' as const }
-      return { ok: true as const, id: twin.shortId, month, already: true }
+      if (twin.hidden) return { ok: false as const, reason: 'hidden' as const, id }
+      if (twin.deviceHash !== g.device) return { ok: false as const, reason: 'duplicate' as const, id }
+      if (twin.pieceId !== stored._id) {
+        await ctx.db.patch(twin._id, {
+          pieceId: stored._id,
+          shortId: stored.shortId,
+          title: stored.title,
+          seconds: stored.seconds,
+          model: stored.model,
+          handle: stored.handle,
+        })
+      }
+      return { ok: true as const, id, month, already: true }
     }
-    const stored = await storePiece(ctx, g, piece, [
-      ['submitDevice', g.device],
-      ['submitIp', g.ip],
-    ])
-    if (typeof stored === 'string') return { ok: false as const, reason: stored }
-    await ctx.db.insert('hitEntries', {
-      pieceId: stored._id,
-      shortId: stored.shortId,
-      month,
-      notesHash: piece.notesHash,
-      title: stored.title,
-      seconds: stored.seconds,
-      bpm: stored.bpm,
-      ...(stored.model ? { model: stored.model } : {}),
-      ...(stored.handle ? { handle: stored.handle } : {}),
-      votes: 0,
-      deviceHash: g.device,
-      createdAt: Date.now(),
-    })
-    const m = await ctx.db.query('hitMonths').withIndex('by_month', (q) => q.eq('month', month)).first()
-    if (m) await ctx.db.patch(m._id, { entries: m.entries + 1 })
-    else await ctx.db.insert('hitMonths', { month, entries: 1 })
-    return { ok: true as const, id: stored.shortId, month, already: false }
+    if (
+      !(await spend(ctx, [
+        ['submitDevice', g.device],
+        ['submitIp', g.ip],
+      ]))
+    ) {
+      return { ok: false as const, reason: 'rate' as const, id }
+    }
+    await addEntry(ctx, stored, month, g.device)
+    return { ok: true as const, id, month, already: false }
   },
 })
 
@@ -346,6 +366,42 @@ export const recent = internalQuery({
       at: new Date(p.createdAt).toISOString(),
       hidden: p.hidden ?? false,
     }))
+  },
+})
+
+/**
+ * Nachtrag für Stücke, die vor dem automatischen Einreichen geteilt wurden: stellt sie in den Monat,
+ * in dem sie geteilt wurden, ohne Tageslimit. `dryRun` zeigt nur, was passieren würde.
+ * Dashboard → Functions → hits:enterShared, z. B. { "ids": ["abc234"], "dryRun": true }
+ */
+export const enterShared = internalMutation({
+  args: { ids: v.array(v.string()), dryRun: v.optional(v.boolean()) },
+  handler: async (ctx, { ids, dryRun = false }) => {
+    const out: { id: string; title?: string; month?: string; result: string }[] = []
+    for (const id of ids) {
+      const p = await ctx.db.query('sharedPieces').withIndex('by_shortId', (q) => q.eq('shortId', id)).first()
+      if (!p) {
+        out.push({ id, result: 'unknown' })
+        continue
+      }
+      const month = monthKey(p.createdAt)
+      const row = { id, title: p.title, month }
+      if (p.hidden) {
+        out.push({ ...row, result: 'hidden' })
+        continue
+      }
+      const twin = await ctx.db
+        .query('hitEntries')
+        .withIndex('by_month_notes', (q) => q.eq('month', month).eq('notesHash', p.notesHash))
+        .first()
+      if (twin) {
+        out.push({ ...row, result: `already (${twin.shortId})` })
+        continue
+      }
+      if (!dryRun) await addEntry(ctx, p, month, p.deviceHash)
+      out.push({ ...row, result: dryRun ? 'would enter' : 'entered' })
+    }
+    return out
   },
 })
 

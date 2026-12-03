@@ -91,7 +91,8 @@ describe('Song des Monats', () => {
     const again = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Original')) })
     expect(again).toMatchObject({ ok: true, already: true })
     const copy = await t.mutation(api.hits.submit, { ...(await gate('b', 'ip-2')), piece: await prep(tune('Kopie')) })
-    expect(copy).toEqual({ ok: false, reason: 'duplicate' })
+    // Geteilt ist die Kopie trotzdem: Sie bekommt ihren Kurzlink, nur keinen Eintrag
+    expect(copy).toMatchObject({ ok: false, reason: 'duplicate', id: expect.stringMatching(/^[a-z2-9]{6}$/) })
     expect(await t.query(api.hits.board, { month: '2026-12' })).toHaveLength(1)
     // Im nächsten Monat darf es wieder antreten
     vi.setSystemTime(new Date('2027-01-02T12:00:00Z'))
@@ -121,7 +122,43 @@ describe('Song des Monats', () => {
     const results = []
     for (let i = 0; i < 6; i++) results.push(await t.mutation(api.hits.submit, { ...g, piece: await prep(tune(`Nr ${i}`, i)) }))
     expect(results.filter((r) => r.ok)).toHaveLength(5)
-    expect(results.at(-1)).toEqual({ ok: false, reason: 'rate' })
+    // Am Limit ist das Stück trotzdem geteilt, nur nicht im Monat
+    const last = results.at(-1)!
+    expect(last).toMatchObject({ ok: false, reason: 'rate' })
+    if (last.ok || !last.id) throw new Error('kein Kurzlink am Limit')
+    expect(await t.query(api.hits.piece, { id: last.id })).toMatchObject({ title: 'Nr 5' })
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toHaveLength(5)
+  })
+
+  it('folgt beim erneuten Teilen vom selben Gerät der neuesten Fassung und behält die Stimmen', async () => {
+    const t = setup()
+    const first = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Erst')) })
+    if (!first.ok) throw new Error('submit failed')
+    const [entry] = await t.query(api.hits.board, { month: '2026-12' })
+    await t.mutation(api.hits.vote, { ...(await gate('fan', 'ip-5')), entry: entry.entry })
+    const again = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Später', 0, { handle: 'wiesson' })) })
+    expect(again).toMatchObject({ ok: true, already: true })
+    if (!again.ok) throw new Error('resubmit failed')
+    expect(again.id).not.toBe(first.id)
+    const board = await t.query(api.hits.board, { month: '2026-12' })
+    expect(board).toHaveLength(1)
+    expect(board[0]).toMatchObject({ title: 'Später', handle: 'wiesson', id: again.id, votes: 1 })
+  })
+
+  it('reicht vorher nur geteilte Stücke per Nachtrag ein, ohne Doppel', async () => {
+    const t = setup()
+    const shared = await t.mutation(api.hits.share, { ...(await gate('a')), piece: await prep(tune('Früher geteilt')) })
+    if (!shared.ok) throw new Error('share failed')
+    const { internal } = await import('./_generated/api')
+    expect(await t.mutation(internal.hits.enterShared, { ids: [shared.id, 'zzzzzz'], dryRun: true })).toEqual([
+      { id: shared.id, title: 'Früher geteilt', month: '2026-12', result: 'would enter' },
+      { id: 'zzzzzz', result: 'unknown' },
+    ])
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toHaveLength(0)
+    await t.mutation(internal.hits.enterShared, { ids: [shared.id] })
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toHaveLength(1)
+    const [again] = await t.mutation(internal.hits.enterShared, { ids: [shared.id] })
+    expect(again.result).toMatch(/^already/)
   })
 
   it('zeigt ausgeblendete Stücke nirgends mehr', async () => {

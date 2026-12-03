@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { monthKey, prepareShare } from './hits'
-import { encodePiece, encodePieceBytes, encodePieceRaw, type SharePiece } from './pianoShare'
+import { monthKey, ownTwin, prepareShare } from './hits'
+import { decodePiece, encodePiece, encodePieceBytes, encodePieceRaw, type SharePiece } from './pianoShare'
 
 const piece: SharePiece = {
   title: 'Funkenflug',
@@ -56,5 +56,23 @@ describe('Stück für den Server vorbereiten', () => {
     for (const code of [`r${b64(extra)}`, `r${b64(badVersion)}`, `r${b64(silent)}`, 'r', 'q' + b64(bytes), `r${b64(bytes)}!`, 'z' + 'A'.repeat(40)]) {
       await expect(prepareShare(code), code.slice(0, 12)).rejects.toThrow()
     }
+  })
+})
+
+describe('Eigenen Link im selben Browser öffnen', () => {
+  // Eigene Stücke tragen Werte, die der Link rundet; zurück kommen sie gerundet und mit Handle
+  const mine = { title: 'Seegang', bpm: 72, notes: [{ midi: 57, beat: 0, dur: 1.333333, velocity: 71, hand: 'L' as const }, { midi: 64, beat: 1.0001, dur: 0.5, velocity: 90 }] }
+
+  it('behält das eigene Stück, wenn der Link dieselben Noten bringt', async () => {
+    const back = await decodePiece(encodePieceRaw({ ...mine, title: 'Seegang (neu)', model: 'Claude', handle: 'wiesson' }))
+    const library = [{ ...mine, id: 'a' }, { title: 'Anderes', bpm: 90, notes: [{ midi: 60, beat: 0, dur: 1, velocity: 80 }], id: 'b' }]
+    expect(ownTwin(library, back)?.id).toBe('a')
+  })
+
+  it('greift nicht bei importierten Stücken oder anderen Noten', async () => {
+    const back = await decodePiece(encodePieceRaw(mine))
+    expect(ownTwin([{ ...mine, imported: true }], back)).toBeUndefined()
+    expect(ownTwin([{ ...mine, bpm: 73 }], back)).toBeUndefined()
+    expect(ownTwin([{ ...mine, notes: mine.notes.map((n) => ({ ...n, midi: n.midi + 1 })) }], back)).toBeUndefined()
   })
 })

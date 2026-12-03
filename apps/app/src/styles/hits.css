@@ -365,18 +365,7 @@ a.hits-title:hover {
   }
 }
 
-/* Im Teilen-Dialog: Hinweis zum Handle, Einreichen, leise Zeile zur Speicherung */
-.piano-share-hint {
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--fg-dim);
-}
-
-.piano-share-submit {
-  width: 100%;
-  justify-content: center;
-}
-
+/* Im Teilen-Dialog: leise Zeile zu Song des Monats und Speicherung */
 .piano-share-stored {
   margin: -2px 0 0;
   font-size: 11.5px;

@@ -69,11 +69,22 @@ export function shareShort(rawCode: string): Promise<string | undefined> {
   return pending
 }
 
-export type SubmitResult = { ok: true; id: string; url: string; month: string; already: boolean } | { ok: false; reason: HitsFailure }
+/** Auch ohne Eintrag (Tageslimit, schon von jemand anderem dabei) ist das Stück geteilt: dann kommt `url` trotzdem. */
+export type SubmitResult =
+  | { ok: true; id: string; url: string; month: string; already: boolean }
+  | { ok: false; reason: HitsFailure; url?: string }
 
+/** Teilt und stellt in den Song des Monats; merkt sich den Kurzlink wie shareShort. */
 export async function submitCode(code: string): Promise<SubmitResult> {
-  const r = await post<{ ok: true; id: string; month: string; already: boolean }>('submit', { code })
-  return r.ok ? { ...r, url: shortUrl(r.id) } : r
+  const r = await post<{ ok: true; id: string; month: string; already: boolean } | { ok: false; reason: HitsFailure; id?: string }>('submit', { code })
+  const id = 'id' in r ? r.id : undefined
+  const url = id ? shortUrl(id) : undefined
+  if (url) {
+    settled.set(code, url)
+    shortLinks.set(code, Promise.resolve(url))
+  }
+  if (r.ok) return { ...r, url: url! }
+  return { ok: false, reason: r.reason, ...(url ? { url } : {}) }
 }
 
 export function vote(entry: string) {

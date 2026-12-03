@@ -10,6 +10,9 @@ import { hitsAvailable, shareShort } from '../hits/hitsApi'
 import { CheckIcon, LinkIcon, LinkedInIcon, ShareIcon, XLogoIcon } from './pianoIcons'
 import { isOwnPiece, type LibraryPiece } from './pieces'
 
+/** Was mit dem Eintrag im Song des Monats passiert ist, nachdem ein eigenes Stück geteilt wurde. */
+export type EntryState = 'entered' | 'rate' | 'duplicate' | 'failed'
+
 /** Nur Felder, die im Dialog bearbeitet wurden, so wie eingegeben; die anderen fehlen. */
 export type ShareFields = { handle?: string; model?: string }
 
@@ -71,18 +74,31 @@ function useShareUrl(piece: LibraryPiece, model: string | undefined, handle: str
   return url
 }
 
+function entryText(entry: EntryState | undefined): string {
+  switch (entry) {
+    case 'entered':
+      return t.hits.entered
+    case 'rate':
+      return t.hits.enterRate
+    case 'duplicate':
+      return t.hits.duplicate
+    default:
+      return t.hits.willEnter
+  }
+}
+
 function ShareForm({
   piece,
   handle: ownHandle,
   latest,
   onCommit,
-  onSubmit,
+  onEnter,
 }: {
   piece: LibraryPiece
   handle: string
   latest: RefObject<ShareFields | null>
   onCommit: (piece: LibraryPiece, fields: ShareFields) => void
-  onSubmit?: (piece: LibraryPiece, fields: ShareFields) => void
+  onEnter?: (piece: LibraryPiece, fields: ShareFields) => Promise<EntryState | undefined>
 }) {
   const [handleInput, setHandleInput] = useState(() => {
     const start = piece.imported ? piece.handle : ownHandle
@@ -104,6 +120,13 @@ function ShareForm({
   const url = useShareUrl(piece, cleanModel, handle)
   const text = t.piano.shareText(piece.title, cleanModel)
   const commit = () => onCommit(piece, fields)
+  // Ein eigenes Stück teilen heißt: Es ist beim Song des Monats dabei. Eingebaute und fremde bekommen nur den Link.
+  const enters = onEnter !== undefined && hitsAvailable() && isOwnPiece(piece)
+  const [entry, setEntry] = useState<EntryState>()
+  const share = () => {
+    commit()
+    if (enters) void onEnter(piece, fields).then((state) => state && setEntry(state))
+  }
 
   useEffect(() => {
     if (!copied) return
@@ -112,7 +135,7 @@ function ShareForm({
   }, [copied])
 
   const copy = async () => {
-    commit()
+    share()
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -123,7 +146,7 @@ function ShareForm({
   }
 
   const more = async () => {
-    commit()
+    share()
     try {
       await navigator.share({ title: piece.title, text, url })
     } catch (err) {
@@ -206,7 +229,7 @@ function ShareForm({
           href={`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={commit}
+          onClick={share}
         >
           <XLogoIcon />
           {t.piano.postX}
@@ -216,7 +239,7 @@ function ShareForm({
           href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={commit}
+          onClick={share}
         >
           <LinkedInIcon />
           {t.piano.postLinkedIn}
@@ -232,12 +255,12 @@ function ShareForm({
           </Button>
         )}
       </div>
-      {onSubmit && hitsAvailable() && isOwnPiece(piece) && (
-        <Button className="piano-btn piano-share-btn piano-share-submit" onClick={() => onSubmit(piece, fields)}>
-          {t.hits.submit}
-        </Button>
+      {hitsAvailable() && (
+        <p className="piano-share-stored" role="status">
+          {enters && <span className="piano-share-entry">{entryText(entry)} </span>}
+          {t.hits.stored}
+        </p>
       )}
-      {hitsAvailable() && <p className="piano-share-stored">{t.hits.stored}</p>}
       <span className="piano-share-status" role="status">
         {copied ? t.piano.linkCopied : ''}
       </span>
@@ -264,7 +287,7 @@ export function ShareDialog({
   finalFocus,
   onOpenChange,
   onCommit,
-  onSubmit,
+  onEnter,
 }: {
   piece: LibraryPiece | undefined
   open: boolean
@@ -273,7 +296,7 @@ export function ShareDialog({
   finalFocus: () => HTMLElement | null
   onOpenChange: (open: boolean) => void
   onCommit: (piece: LibraryPiece, fields: ShareFields) => void
-  onSubmit?: (piece: LibraryPiece, fields: ShareFields) => void
+  onEnter?: (piece: LibraryPiece, fields: ShareFields) => Promise<EntryState | undefined>
 }) {
   const latest = useRef<ShareFields | null>(null)
   return (
@@ -287,7 +310,7 @@ export function ShareDialog({
     >
       <DialogBackdrop className="piano-share-backdrop" />
       <DialogContent className="piano-share" finalFocus={finalFocus}>
-        {piece && <ShareForm key={session} piece={piece} handle={handle} latest={latest} onCommit={onCommit} onSubmit={onSubmit} />}
+        {piece && <ShareForm key={session} piece={piece} handle={handle} latest={latest} onCommit={onCommit} onEnter={onEnter} />}
       </DialogContent>
     </Dialog>
   )

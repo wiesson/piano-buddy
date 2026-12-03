@@ -1,3 +1,4 @@
+import { ownTwin } from '@piano/core/music/hits'
 import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
 import type { NormalizedPiece, PieceNote } from './agentPiano'
 
@@ -198,6 +199,9 @@ export function upsertPiece(
   pieces: LibraryPiece[],
   piece: NormalizedPiece & { imported?: boolean },
 ): { pieces: LibraryPiece[]; saved: LibraryPiece } {
+  // Der eigene Link im selben Browser: Das eigene Stück bleibt eigen (und damit einreichbar)
+  const own = piece.imported ? ownTwin(pieces, piece) : undefined
+  if (own) return { pieces, saved: own }
   const existing = pieces.find((p) => titleKey(p.title) === titleKey(piece.title))
   const model = piece.imported || existing?.imported ? piece.model : (piece.model ?? existing?.model)
   // savedAt steigt immer: Zwei Fassungen in derselben Millisekunde bekämen sonst denselben Link aus dem Speicher

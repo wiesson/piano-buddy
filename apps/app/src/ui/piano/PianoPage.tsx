@@ -20,7 +20,7 @@ import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
 import { CopyIcon, PauseIcon, PlayIcon, ShareIcon } from './pianoIcons'
 import { findPiece, isOwnPiece, loadLibrary, saveLibrary, setPieceFields, titleKey, upsertPiece, type LibraryPiece } from './pieces'
-import { ShareDialog, shareUrl, type ShareFields } from './ShareDialog'
+import { ShareDialog, shareUrl, type EntryState, type ShareFields } from './ShareDialog'
 import { Keyboard } from '../shared/keyboard/Keyboard'
 import type { KeyHand } from '../shared/keyboard/keyboardCanvas'
 import { HitsBadge } from '../hits/HitsBadge'
@@ -283,16 +283,16 @@ export function PianoPage() {
       window.history.replaceState(window.history.state, '', window.location.pathname)
       decodePiece(code, t.piano.untitled).then(
         (piece) => {
-          const { pieces } = upsertPiece(libraryRef.current, { ...piece, imported: true })
+          const { pieces, saved } = upsertPiece(libraryRef.current, { ...piece, imported: true })
           libraryRef.current = pieces
           setLibrary(pieces)
-          setHighlight(titleKey(piece.title))
-          setTitle(piece.title)
+          setHighlight(titleKey(saved.title))
+          setTitle(saved.title)
           setBpm(piece.bpm)
           setLength(lengthSec(piece))
           setSummary(t.piano.sharedMeta(lengthLabel(piece)))
-          lastTitleRef.current = piece.title
-          setLastTitle(piece.title)
+          lastTitleRef.current = saved.title
+          setLastTitle(saved.title)
           setLastPlayed(`Shared via link · ${lengthLabel(piece)} · not played yet`)
           setSharedFresh(true)
         },
@@ -671,17 +671,16 @@ export function PianoPage() {
     [updatePiece],
   )
 
-  const submitFromDialog = useCallback(
-    (piece: LibraryPiece, fields: ShareFields) => {
-      commitShare(piece, fields)
-      const current = libraryRef.current.find((p) => p.id === piece.id)
-      if (!current) return
-      void submitToHits(current).then((r) => {
-        if (r.ok) setShare((prev) => (prev ? { ...prev, open: false } : prev))
-      })
-    },
-    [commitShare, submitToHits],
-  )
+  // Teilen eines eigenen Stücks stellt es in den Song des Monats; der Dialog hat die Felder schon gespeichert.
+  const enterShared = useCallback(async (piece: LibraryPiece): Promise<EntryState | undefined> => {
+    const current = libraryRef.current.find((p) => p.id === piece.id)
+    if (!current || !isOwnPiece(current)) return undefined
+    const r = await submitCode(encodePieceRaw({ ...current, handle: handleOf(current, ownHandleRef.current) }))
+    if (r.ok) return 'entered'
+    // Am Tageslimit ist das Stück trotzdem geteilt; nur der Eintrag fehlt. Der Dialog sagt es leise.
+    if (r.reason === 'rate' || r.reason === 'duplicate') return r.reason
+    return 'failed'
+  }, [])
 
   const replay = useCallback(() => {
     const piece = (lastTitle && findPiece(libraryRef.current, lastTitle)) || libraryRef.current[0]
@@ -924,11 +923,6 @@ export function PianoPage() {
                           <MoreIcon />
                         </MenuTrigger>
                         <MenuContent className="piano-menu" align="end">
-                          {hitsAvailable() && isOwnPiece(piece) && (
-                            <MenuItem value="submit" className="piano-menu-item" onSelect={() => void submitToHits(piece)}>
-                              {t.hits.submit}
-                            </MenuItem>
-                          )}
                           <MenuItem
                             value="delete"
                             destructive
@@ -957,7 +951,7 @@ export function PianoPage() {
         finalFocus={() => shareReturnRef.current}
         onOpenChange={(open) => setShare((prev) => (prev ? { ...prev, open } : prev))}
         onCommit={commitShare}
-        onSubmit={submitFromDialog}
+        onEnter={enterShared}
       />
 
       <section className="piano-dock">

@@ -32,6 +32,32 @@ export async function sha256(text: string): Promise<string> {
 
 export const HEX_HASH = /^[0-9a-f]{64}$/
 
+type Notes = Pick<SharePiece, 'bpm' | 'notes'>
+
+/**
+ * Nur Tempo, Zeitpunkte, Töne und Längen, so gerundet wie im Link: Titel, Modell, Handle,
+ * Lautstärke und Hand machen kein neues Stück.
+ */
+export function notesKey(piece: Notes): string {
+  const bytes = encodePieceBytes({
+    title: '',
+    bpm: piece.bpm,
+    notes: piece.notes.map((n) => ({ midi: n.midi, beat: n.beat, dur: n.dur, velocity: 64 })),
+  })
+  let out = ''
+  for (const b of bytes) out += String.fromCharCode(b)
+  return out
+}
+
+/**
+ * Wer seinen eigenen Link öffnet, soll sein Stück behalten: Gibt es schon ein nicht importiertes
+ * mit denselben Noten, gilt dieses, und der Link ersetzt nichts.
+ */
+export function ownTwin<T extends Notes & { imported?: boolean }>(library: T[], incoming: Notes): T | undefined {
+  const key = notesKey(incoming)
+  return library.find((p) => !p.imported && notesKey(p) === key)
+}
+
 export type PreparedShare = {
   /** Kanonischer, roher Code: dasselbe Stück ergibt immer denselben, egal welcher Browser komprimiert hat */
   code: string
@@ -51,18 +77,13 @@ export type PreparedShare = {
 export async function prepareShare(rawCode: string): Promise<PreparedShare> {
   const piece: SharePiece = await decodePiece(rawCode)
   const code = encodePieceRaw(piece)
-  const bare = encodePieceBytes({
-    title: '',
-    bpm: piece.bpm,
-    notes: piece.notes.map((n) => ({ midi: n.midi, beat: n.beat, dur: n.dur, velocity: 64 })),
-  })
   const beats = piece.notes.reduce((end, n) => Math.max(end, n.beat + n.dur), 0)
   const model = cleanField(piece.model) || undefined
   const handle = piece.handle || undefined
   return {
     code,
     codeHash: await sha256(code),
-    notesHash: await sha256(String.fromCharCode(...bare)),
+    notesHash: await sha256(notesKey(piece)),
     title: piece.title,
     bpm: piece.bpm,
     noteCount: piece.notes.length,
