@@ -187,6 +187,8 @@ export interface KeysFrame {
   green?: boolean
   /** Fehler nur als roter Rand in der Einlage */
   softWrong?: boolean
+  /** kleinste Schrift der Namen; schmale Tasten (ganzer Umfang auf dem Telefon) bleiben lesbar */
+  minLabel?: number
 }
 
 const FONT = '"Geist", system-ui, sans-serif'
@@ -209,7 +211,7 @@ export function drawKeys(g: CanvasRenderingContext2D, f: KeysFrame) {
   // gleichem Abstand nach oben (zur schwarzen Taste), zu den Seiten und nach unten.
   const blackH = keyH * BLACK_SHARE
   const whiteInlayH = Math.max(12, keyH - blackH - geoW.inset * 2)
-  const labelSize = Math.min(l.keyW * 0.42, 20, whiteInlayH * 0.56)
+  const labelSize = Math.max(f.minLabel ?? 0, Math.min(l.keyW * 0.42, 20, whiteInlayH * 0.56))
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   const drawKey = (m: number) => {

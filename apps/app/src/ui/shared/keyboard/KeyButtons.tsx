@@ -1,6 +1,6 @@
 import { createParts } from '@ui-sdk/react/primitive'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
-import { keyGeometry, keyRect, playableKeys, type KeyLayout } from './keyboard'
+import { keyGeometry, keyRect, playableKeys, type KeyLayout } from './keyboardCanvas'
 import { pianoKeys } from './pianoKeys'
 
 const keyParts = createParts(pianoKeys, { root: 'div', key: 'button' })

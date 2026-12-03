@@ -459,23 +459,15 @@
   background: #cfbfa5;
 }
 
-.piano-felt {
-  height: 6px;
-  background: var(--felt);
-}
-
-.ap-keys {
-  position: relative;
+.piano-keyboard {
   width: 100%;
-  height: clamp(170px, 30vh, 260px);
-  user-select: none;
-  touch-action: none;
+  height: clamp(176px, 30vh, 266px);
 }
 
 @media (max-width: 520px) {
-  .ap-keys {
+  .piano-keyboard {
     min-width: 520px;
-    height: clamp(150px, 25vh, 230px);
+    height: clamp(156px, 25vh, 236px);
   }
 
   .piano-stage {
@@ -485,8 +477,8 @@
 
 /* Niedrige Handys: die Klaviatur gibt Höhe ab, damit Spieler und Liste Platz haben. */
 @media (max-height: 700px) {
-  .ap-keys {
-    height: clamp(128px, 24vh, 190px);
+  .piano-keyboard {
+    height: clamp(134px, 24vh, 196px);
   }
 
   .piano-stage {
@@ -505,138 +497,7 @@
   }
 }
 
-.ap-whites {
-  display: flex;
-  width: 100%;
-  height: 100%;
-}
-
-.ap-blacks {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 61%;
-  pointer-events: none;
-}
-
-/* Gedrückt bleibt die Oberkante fest (Taste ist hinten gelagert): kein Spalt über der Taste. */
-.ap-key {
-  padding: 0;
-  position: relative;
-  display: flex;
-  transform: none;
-  transform-origin: top center;
-  transition: transform 60ms ease, background 80ms ease;
-}
-
-.ap-key:focus-visible {
-  z-index: 3;
-}
-
-.ap-white {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 100%;
-  background: #f3ebdd;
-  border-left: 1px solid #120c0a;
-  border-right: 1px solid #120c0a;
-  border-radius: 0 0 8px 8px;
-  box-shadow: inset 0 3px 0 #d9cdb8;
-  padding: 3px;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.paper .ap-white {
-  background: #fffcf6;
-  border-left-color: #cfbfa5;
-  border-right-color: #cfbfa5;
-  box-shadow: inset 0 3px 0 #eadfcc;
-}
-
-.ap-white.is-active {
-  background: #ddd0bb;
-  transform: scaleY(0.985);
-  box-shadow: inset 0 5px 5px -2px rgb(0 0 0 / 0.35);
-}
-
-.paper .ap-white.is-active {
-  background: #ece0cc;
-  box-shadow: inset 0 5px 5px -2px rgb(0 0 0 / 0.2);
-}
-
-.ap-white .ap-inlay {
-  width: 100%;
-  height: 33%;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.ap-black {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  background: #1a1210;
-  border-radius: 0 0 5px 5px;
-  pointer-events: auto;
-  z-index: 2;
-  padding: 3px;
-  align-items: flex-end;
-}
-
-.paper .ap-black {
-  background: #2b2420;
-}
-
-.ap-black.is-active {
-  background: #3a2d28;
-  transform: scaleY(0.97);
-  box-shadow: inset 0 4px 4px -1px rgb(0 0 0 / 0.55);
-}
-
-.paper .ap-black.is-active {
-  background: #4c4038;
-}
-
-.ap-black .ap-inlay {
-  width: 100%;
-  height: 44%;
-  border-radius: 3px;
-}
-
-.ap-key.is-active.hand-R .ap-inlay,
-.ap-key.is-active.hand-user .ap-inlay {
-  background: var(--hand-r);
-}
-
-.ap-key.is-active.hand-L .ap-inlay {
-  background: var(--hand-l);
-}
-
-.ap-label {
-  font-family: var(--mono);
-  font-size: clamp(9px, 1.1vw, 11px);
-  font-weight: 700;
-  color: #4f4137;
-}
-
-.ap-key.is-active.hand-R .ap-label,
-.ap-key.is-active.hand-L .ap-label,
-.ap-key.is-active.hand-user .ap-label {
-  color: #1d1512;
-}
-
-.paper .ap-key.is-active.hand-L .ap-label {
-  color: #fffcf6;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ap-key.is-active {
-    transform: none;
-  }
-
-  .ap-key,
   .piano-btn,
   .piano-switch,
   .piano-switch-thumb,

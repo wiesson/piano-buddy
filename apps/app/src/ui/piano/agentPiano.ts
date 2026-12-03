@@ -1,4 +1,4 @@
-import { createRovingFocus, definePrimitive } from '@ui-sdk/core'
+import { definePrimitive } from '@ui-sdk/core'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { parseNote as parseCoreNote } from '@piano/core/music/notes'
 import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanField, cleanTitle } from '@piano/core/music/pianoShare'
@@ -185,7 +185,6 @@ export const agentPiano = definePrimitive({
     audioState: o.audioState ?? 'idle',
     library: o.library ?? '',
     usage: o.usage ?? PIANO_USAGE,
-    focused: null as string | null,
   }),
   sync: (o) => ({
     ...(o.range === undefined ? {} : { range: o.range }),
@@ -202,14 +201,6 @@ export const agentPiano = definePrimitive({
   }),
   controlled: ['range', 'playing', 'paused', 'loop', 'title', 'bpm', 'activeNotes', 'lastPlayed', 'audioState', 'library', 'usage'],
   api: (context) => {
-    const roving = createRovingFocus(context, {
-      slot: 'key',
-      key: 'focused',
-      orientation: () => 'horizontal',
-      loop: () => false,
-      remember: true,
-      preferred: (item) => item.key === '60',
-    })
     const find = (title: unknown) => {
       const name = requireTitle(title)
       const piece = context.options().onFindPiece?.(name)
@@ -220,7 +211,6 @@ export const agentPiano = definePrimitive({
       return piece
     }
     return {
-      roving,
       keys: () =>
         Array.from({ length: PIANO_HI - PIANO_LO + 1 }, (_, i) => {
           const midi = PIANO_LO + i
@@ -284,7 +274,6 @@ export const agentPiano = definePrimitive({
         context.options().onStop?.()
         return 'Stopped'
       },
-      keydown: (event: KeyboardEvent, el: HTMLElement) => roving.keydown(event, el),
     }
   },
   slots: (slot) => ({
@@ -293,20 +282,6 @@ export const agentPiano = definePrimitive({
         role: 'group',
         ...(state.playing ? { 'data-playing': '' } : {}),
       }),
-    }),
-    key: slot<{ value: string }>({
-      props: { value: 'string' },
-      attrs: (state, part) => ({
-        type: 'button',
-        tabindex: part.api.roving.tabIndex(state, part),
-      }),
-      press: ({ api, key }) => api.playNote(Number(key)),
-      on: {
-        keydown: (event, { el, api }) => {
-          if (el) api.keydown(event, el)
-        },
-      },
-      bind: (el, part) => part.api.roving.bind(el, part),
     }),
   }),
   agent: {

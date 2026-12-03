@@ -8,7 +8,6 @@ import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voice } from '@piano/core/audio/audio'
 import { t } from '@piano/core/i18n'
-import { isBlack } from '@piano/core/music/notes'
 import { ShareError, cleanField, decodePiece, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { AppBar } from '@piano/ui/shared/AppBar'
@@ -20,16 +19,11 @@ import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPia
 import { CopyIcon, PauseIcon, PlayIcon, ShareIcon } from './pianoIcons'
 import { findPiece, loadLibrary, saveLibrary, setPieceFields, titleKey, upsertPiece, type LibraryPiece } from './pieces'
 import { ShareDialog, shareUrl, type ShareFields } from './ShareDialog'
+import { Keyboard } from '../shared/keyboard/Keyboard'
+import type { KeyHand } from '../shared/keyboard/keyboardCanvas'
 import '../../styles/piano.css'
 
-const pianoParts = createParts(agentPiano, { root: 'div', key: 'button' })
-
-type ActiveHand = 'L' | 'R' | 'user'
-
-type KeyLayout = {
-  whites: number[]
-  blacks: { midi: number; leftPct: number; widthPct: number }[]
-}
+const pianoParts = createParts(agentPiano, { root: 'div' })
 
 /** Früher drei Klänge unter 'piano.voice'; jetzt ein Schalter, Standard ist Bühne. */
 const CONCERT_KEY = 'piano.concert'
@@ -49,30 +43,6 @@ const PRIMARY_FACES: { kind: PrimaryKind; label: string; icon: ReactElement }[] 
   { kind: 'resume', label: t.piano.resume, icon: <PlayIcon /> },
   { kind: 'again', label: t.piano.again, icon: <RestartIcon /> },
 ]
-
-function buildLayout(): KeyLayout {
-  const whites: number[] = []
-  const whiteIndex = new Map<number, number>()
-  for (let m = PIANO_LO; m <= PIANO_HI; m++) {
-    if (!isBlack(m)) {
-      whiteIndex.set(m, whites.length)
-      whites.push(m)
-    }
-  }
-  const count = whites.length
-  const widthPct = (100 / count) * 0.62
-  const blacks: { midi: number; leftPct: number; widthPct: number }[] = []
-  for (let m = PIANO_LO; m <= PIANO_HI; m++) {
-    if (!isBlack(m)) continue
-    const prevWhite = whiteIndex.get(m - 1)
-    if (prevWhite === undefined) continue
-    const leftPct = ((prevWhite + 1) / count) * 100 - widthPct / 2
-    blacks.push({ midi: m, leftPct, widthPct })
-  }
-  return { whites, blacks }
-}
-
-const LAYOUT = buildLayout()
 
 function hasWebMCP(): boolean {
   if (typeof document === 'undefined') return false
@@ -170,7 +140,7 @@ export function PianoPage() {
   const [summary, setSummary] = useState('')
   const [length, setLength] = useState(0)
   const [audioState, setAudioState] = useState<'idle' | 'suspended' | 'running'>('idle')
-  const [active, setActive] = useState<Map<number, ActiveHand>>(() => new Map())
+  const [active, setActive] = useState<Map<number, KeyHand>>(() => new Map())
   const [progress, setProgress] = useState(0)
   const [library, setLibrary] = useState<LibraryPiece[]>(() => (typeof window === 'undefined' ? [] : loadLibrary()))
   const [links, setLinks] = useState<Map<string, CachedLink>>(() => new Map())
@@ -187,7 +157,7 @@ export function PianoPage() {
   const timersRef = useRef<number[]>([])
   const rafRef = useRef(0)
   const runIdRef = useRef(0)
-  const countsRef = useRef<Map<number, { count: number; hand: ActiveHand }>>(new Map())
+  const countsRef = useRef<Map<number, { count: number; hand: KeyHand }>>(new Map())
   const heldRef = useRef<Map<number, () => void>>(new Map())
   const libraryRef = useRef(library)
   const linksRef = useRef(links)
@@ -356,7 +326,7 @@ export function PianoPage() {
     rafRef.current = 0
   }, [])
 
-  const setKeyLit = useCallback((midi: number, on: boolean, hand: ActiveHand) => {
+  const setKeyLit = useCallback((midi: number, on: boolean, hand: KeyHand) => {
     const cur = countsRef.current.get(midi)
     if (on) {
       countsRef.current.set(midi, { count: (cur?.count ?? 0) + 1, hand })
@@ -365,7 +335,7 @@ export function PianoPage() {
       else countsRef.current.set(midi, { count: cur.count - 1, hand: cur.hand })
     }
     setActive(() => {
-      const next = new Map<number, ActiveHand>()
+      const next = new Map<number, KeyHand>()
       for (const [m, info] of countsRef.current) next.set(m, info.hand)
       return next
     })
@@ -394,7 +364,7 @@ export function PianoPage() {
   useEffect(() => () => stop(), [stop])
 
   const flashKey = useCallback(
-    (midi: number, ms: number, hand: ActiveHand = 'R') => {
+    (midi: number, ms: number, hand: KeyHand = 'R') => {
       setKeyLit(midi, true, hand)
       const id = window.setTimeout(() => setKeyLit(midi, false, hand), ms)
       timersRef.current.push(id)
@@ -456,7 +426,7 @@ export function PianoPage() {
         playNote(n.midi, Math.max(0.12, rest * spb * 0.94), t0 + offset, n.velocity)
         const delay = (t0 - ctx.currentTime + offset) * 1000
         const visDur = Math.max(120, rest * spb * 920)
-        const hand: ActiveHand = n.hand ?? 'R'
+        const hand: KeyHand = n.hand ?? 'R'
         timersRef.current.push(window.setTimeout(() => flashKey(n.midi, visDur, hand), Math.max(0, delay)))
       }
 
@@ -578,7 +548,7 @@ export function PianoPage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       if (isTextField(e.target)) return
-      if (e.target instanceof HTMLElement && e.target.closest('.ap-keys, [role="dialog"]')) return
+      if (e.target instanceof HTMLElement && e.target.closest('.keyboard, [role="dialog"]')) return
       if (!playingRef.current && pausedAtRef.current === null) return
       e.preventDefault()
       if (playingRef.current) pause()
@@ -691,6 +661,14 @@ export function PianoPage() {
       setKeyLit(midi, false, 'user')
     },
     [setKeyLit],
+  )
+
+  const playKey = useCallback(
+    (midi: number) => {
+      pressPointer(midi)
+      return () => releasePointer(midi)
+    },
+    [pressPointer, releasePointer],
   )
 
   const activeLabels = useMemo(
@@ -913,9 +891,8 @@ export function PianoPage() {
       />
 
       <section className="piano-dock">
-        <div className="piano-felt" aria-hidden="true" />
         <pianoParts.Root
-          className="ap-keys"
+          className="piano-keys"
           aria-label="Piano"
           range={`${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)} (${PIANO_LO}–${PIANO_HI})`}
           playing={playing}
@@ -939,59 +916,15 @@ export function PianoPage() {
           onLoop={setLoop}
           onStop={stop}
         >
-          <div className="ap-whites">
-            {LAYOUT.whites.map((midi) => {
-              const hand = active.get(midi)
-              return (
-                <pianoParts.Key
-                  key={midi}
-                  value={String(midi)}
-                  aria-label={displayNoteLabel(midi)}
-                  className={`ap-key ap-white${hand ? ` is-active hand-${hand}` : ''}`}
-                  onPointerDown={(e) => {
-                    e.preventDefault()
-                    pressPointer(midi)
-                  }}
-                  onPointerUp={() => releasePointer(midi)}
-                  onPointerCancel={() => releasePointer(midi)}
-                  onPointerLeave={() => releasePointer(midi)}
-                  onClick={(e) => {
-                    if (e.detail !== 0) e.preventDefault()
-                  }}
-                >
-                  <span className="ap-inlay" aria-hidden="true">
-                    {midi % 12 === 0 && <span className="ap-label">{displayNoteLabel(midi)}</span>}
-                  </span>
-                </pianoParts.Key>
-              )
-            })}
-          </div>
-          <div className="ap-blacks">
-            {LAYOUT.blacks.map(({ midi, leftPct, widthPct }) => {
-              const hand = active.get(midi)
-              return (
-                <pianoParts.Key
-                  key={midi}
-                  value={String(midi)}
-                  aria-label={displayNoteLabel(midi)}
-                  className={`ap-key ap-black${hand ? ` is-active hand-${hand}` : ''}`}
-                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                  onPointerDown={(e) => {
-                    e.preventDefault()
-                    pressPointer(midi)
-                  }}
-                  onPointerUp={() => releasePointer(midi)}
-                  onPointerCancel={() => releasePointer(midi)}
-                  onPointerLeave={() => releasePointer(midi)}
-                  onClick={(e) => {
-                    if (e.detail !== 0) e.preventDefault()
-                  }}
-                >
-                  <span className="ap-inlay" aria-hidden="true" />
-                </pianoParts.Key>
-              )
-            })}
-          </div>
+          <Keyboard
+            className="piano-keyboard"
+            lo={PIANO_LO}
+            hi={PIANO_HI}
+            lit={active}
+            label={t.practice.keyboard}
+            paper={paper}
+            onKey={playKey}
+          />
         </pianoParts.Root>
       </section>
     </div>

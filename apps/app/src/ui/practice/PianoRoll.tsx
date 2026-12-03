@@ -18,7 +18,7 @@ import {
   whiteAt,
   whiteIndex,
   type KeyLayout,
-} from '../shared/keyboard/keyboard'
+} from '../shared/keyboard/keyboardCanvas'
 import { KeyButtons } from '../shared/keyboard/KeyButtons'
 
 export interface RollView {
