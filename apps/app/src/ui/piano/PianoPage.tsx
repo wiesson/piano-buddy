@@ -9,7 +9,7 @@ import { Toggle } from '@ui-sdk/react/toggle'
 import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voice } from '@piano/core/audio/audio'
 import { t } from '@piano/core/i18n'
 import { isBlack } from '@piano/core/music/notes'
-import { ShareError, decodePiece, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
+import { ShareError, cleanField, decodePiece, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { AppBar } from '@piano/ui/shared/AppBar'
 import { BackIcon, MoreIcon } from '@piano/ui/shared/icons'
@@ -18,7 +18,8 @@ import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
 import { CopyIcon, PlayIcon, ShareIcon } from './pianoIcons'
-import { findPiece, loadLibrary, saveLibrary, titleKey, upsertPiece, type LibraryPiece } from './pieces'
+import { findPiece, loadLibrary, saveLibrary, setPieceFields, titleKey, upsertPiece, type LibraryPiece } from './pieces'
+import { ShareDialog, shareUrl, type ShareFields } from './ShareDialog'
 import '../../styles/piano.css'
 
 const pianoParts = createParts(agentPiano, { root: 'div', key: 'button' })
@@ -35,6 +36,7 @@ const CONCERT_KEY = 'piano.concert'
 const OLD_VOICE_KEY = 'piano.voice'
 const LAST_KEY = 'piano.last'
 const LOOP_KEY = 'piano.loop'
+const NAME_KEY = 'piano.shareName'
 const LEAD_SEC = 0.12
 
 type Clock = { startMs: number; spb: number; total: number }
@@ -123,11 +125,15 @@ function isTextField(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
-// Der Code steht in der Abfrage, nicht im Anker: So liest der Worker ihn und baut die Vorschau für X und LinkedIn.
-// In der iOS-App (capacitor://) zeigen Links auf die Website.
-function shareUrl(code: string): string {
-  const origin = window.location.protocol.startsWith('http') ? window.location.origin : 'https://pianobuddy.fyi'
-  return `${origin}/app/piano?s=${code}`
+type CachedLink = { key: string; url: string }
+
+// Ein geteiltes Stück behält den Namen dessen, für den es geschrieben wurde; eigene Stücke tragen den eigenen.
+function authorOf(piece: LibraryPiece, shareName: string): string | undefined {
+  return (piece.imported ? cleanField(piece.author) : cleanField(shareName)) || undefined
+}
+
+function linkKey(piece: LibraryPiece, author: string | undefined): string {
+  return JSON.stringify([piece.savedAt, piece.model ?? '', author ?? ''])
 }
 
 function totalBeats(piece: NormalizedPiece): number {
@@ -158,12 +164,13 @@ export function PianoPage() {
   const [active, setActive] = useState<Map<number, ActiveHand>>(() => new Map())
   const [progress, setProgress] = useState(0)
   const [library, setLibrary] = useState<LibraryPiece[]>(() => (typeof window === 'undefined' ? [] : loadLibrary()))
-  const [links, setLinks] = useState<Map<string, { savedAt: number; url: string }>>(() => new Map())
+  const [links, setLinks] = useState<Map<string, CachedLink>>(() => new Map())
   const [lastTitle, setLastTitle] = useState<string | null>(() => readStored(LAST_KEY))
   const [voice, setVoiceState] = useState<Voice>(initialVoice)
   const [notice, setNotice] = useState('')
   const [highlight, setHighlight] = useState<string | null>(null)
-  const [shownLink, setShownLink] = useState<{ id: string; url: string } | null>(null)
+  const [shareName, setShareName] = useState(() => readStored(NAME_KEY) ?? '')
+  const [share, setShare] = useState<{ id: string; session: number; open: boolean } | null>(null)
   const [listRef, fade] = useScrollFade(library.length)
   const [promptShown, setPromptShown] = useState(false)
   const [sharedFresh, setSharedFresh] = useState(false)
@@ -175,6 +182,8 @@ export function PianoPage() {
   const heldRef = useRef<Map<number, () => void>>(new Map())
   const libraryRef = useRef(library)
   const linksRef = useRef(links)
+  const shareNameRef = useRef(shareName)
+  const shareReturnRef = useRef<HTMLElement | null>(null)
   const noticeTimerRef = useRef(0)
   const currentRef = useRef<NormalizedPiece | null>(null)
   const clockRef = useRef<Clock | null>(null)
@@ -185,6 +194,7 @@ export function PianoPage() {
   const lastTitleRef = useRef<string | null>(lastTitle)
   libraryRef.current = library
   linksRef.current = links
+  shareNameRef.current = shareName
   loopRef.current = loop
 
   const syncAudioState = useCallback(() => {
@@ -247,20 +257,28 @@ export function PianoPage() {
     }
   }, [audioState, enableAudio])
 
+  useEffect(() => saveLibrary(library), [library])
+
   // Kurze Links rechnen im Hintergrund; bis dahin (und für einen veralteten Stand) gilt der rohe Link.
   useEffect(() => {
-    saveLibrary(library)
     let cancelled = false
-    const stale = library.filter((p) => linksRef.current.get(p.id)?.savedAt !== p.savedAt)
+    const wanted = library.map((p) => {
+      const author = authorOf(p, shareName)
+      return { piece: p, author, key: linkKey(p, author) }
+    })
+    const stale = wanted.filter((w) => linksRef.current.get(w.piece.id)?.key !== w.key)
     void Promise.allSettled(
-      stale.map(async (p) => [p.id, { savedAt: p.savedAt, url: shareUrl(await encodePiece(p)) }] as const),
+      stale.map(async ({ piece, author, key }) => {
+        const url = shareUrl(await encodePiece({ ...piece, author }))
+        return [piece.id, { key, url }] as const
+      }),
     ).then((results) => {
       if (cancelled) return
       setLinks((prev) => {
-        const next = new Map<string, { savedAt: number; url: string }>()
-        for (const p of library) {
-          const kept = prev.get(p.id)
-          if (kept?.savedAt === p.savedAt) next.set(p.id, kept)
+        const next = new Map<string, CachedLink>()
+        for (const w of wanted) {
+          const kept = prev.get(w.piece.id)
+          if (kept?.key === w.key) next.set(w.piece.id, kept)
         }
         for (const r of results) if (r.status === 'fulfilled') next.set(r.value[0], r.value[1])
         return next
@@ -269,7 +287,7 @@ export function PianoPage() {
     return () => {
       cancelled = true
     }
-  }, [library])
+  }, [library, shareName])
 
   // Geteilter Link: ?s=… (oder der ältere Anker #s=…) wird ein Stück der eigenen Liste, die Adresse wird wieder kurz.
   useEffect(() => {
@@ -280,7 +298,7 @@ export function PianoPage() {
       window.history.replaceState(window.history.state, '', window.location.pathname)
       decodePiece(code, t.piano.untitled).then(
         (piece) => {
-          const { pieces } = upsertPiece(libraryRef.current, piece)
+          const { pieces } = upsertPiece(libraryRef.current, { ...piece, imported: true })
           libraryRef.current = pieces
           setLibrary(pieces)
           setHighlight(titleKey(piece.title))
@@ -551,7 +569,7 @@ export function PianoPage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       if (isTextField(e.target)) return
-      if (e.target instanceof HTMLElement && e.target.closest('.ap-keys')) return
+      if (e.target instanceof HTMLElement && e.target.closest('.ap-keys, [role="dialog"]')) return
       if (!playingRef.current && pausedAtRef.current === null) return
       e.preventDefault()
       if (playingRef.current) pause()
@@ -576,36 +594,51 @@ export function PianoPage() {
     [flash],
   )
 
-  const linkFor = useCallback((name: string | undefined) => {
-    const target = name ?? lastTitleRef.current ?? currentRef.current?.title
-    const piece = target ? findPiece(libraryRef.current, target) : undefined
-    if (!piece) return undefined
-    const cached = linksRef.current.get(piece.id)
-    return cached?.savedAt === piece.savedAt ? cached.url : shareUrl(encodePieceRaw(piece))
+  const updatePiece = useCallback((id: string, fields: { model?: string; author?: string }) => {
+    const pieces = setPieceFields(libraryRef.current, id, fields)
+    libraryRef.current = pieces
+    setLibrary(pieces)
+    return pieces.find((p) => p.id === id)
   }, [])
 
-  const sharePiece = useCallback(
-    async (piece: LibraryPiece) => {
+  // Ein Agent nennt beim Teilen sein Modell; es bleibt am Stück, damit der Teilen-Dialog es zeigt.
+  const linkFor = useCallback(
+    (name: string | undefined, model: string | undefined) => {
+      const target = name ?? lastTitleRef.current ?? currentRef.current?.title
+      let piece = target ? findPiece(libraryRef.current, target) : undefined
+      if (!piece) return undefined
+      if (model && model !== piece.model) piece = updatePiece(piece.id, { model }) ?? piece
+      const author = authorOf(piece, shareNameRef.current)
       const cached = linksRef.current.get(piece.id)
-      const url = cached?.savedAt === piece.savedAt ? cached.url : shareUrl(await encodePiece(piece))
-      const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> }
-      if (nav.share && window.matchMedia('(pointer: coarse)').matches) {
-        try {
-          await nav.share({ title: piece.title, text: t.piano.shareText(piece.title), url })
-          return
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'AbortError') return
-        }
-      }
-      try {
-        await navigator.clipboard.writeText(url)
-        setShownLink(null)
-        flash(t.piano.copied(piece.title))
-      } catch {
-        setShownLink({ id: piece.id, url })
+      return cached?.key === linkKey(piece, author) ? cached.url : shareUrl(encodePieceRaw({ ...piece, author }))
+    },
+    [updatePiece],
+  )
+
+  const openShare = useCallback((piece: LibraryPiece, from: HTMLElement) => {
+    shareReturnRef.current = from
+    setShare((prev) => ({ id: piece.id, session: (prev?.session ?? 0) + 1, open: true }))
+  }, [])
+
+  // Nur was im Dialog geändert wurde: Ein Modell, das ein Agent inzwischen gesetzt hat, bleibt stehen.
+  const commitShare = useCallback(
+    (piece: LibraryPiece, fields: ShareFields) => {
+      const current = libraryRef.current.find((p) => p.id === piece.id)
+      if (!current) return
+      const model = fields.model === undefined ? undefined : cleanField(fields.model)
+      const name = fields.name === undefined ? undefined : cleanField(fields.name)
+      const changes: { model?: string; author?: string } = {}
+      if (model !== undefined && model !== (current.model ?? '')) changes.model = model
+      if (current.imported && name !== undefined && name !== (current.author ?? '')) changes.author = name
+      if (Object.keys(changes).length > 0) updatePiece(current.id, changes)
+      if (current.imported || name === undefined) return
+      if (name !== cleanField(shareNameRef.current)) {
+        shareNameRef.current = name
+        setShareName(name)
+        writeStored(NAME_KEY, name)
       }
     },
-    [flash],
+    [updatePiece],
   )
 
   const replay = useCallback(() => {
@@ -616,6 +649,8 @@ export function PianoPage() {
   useEffect(() => {
     if (playing) setSharedFresh(false)
   }, [playing])
+
+  const sharedPiece = share ? library.find((p) => p.id === share.id) : undefined
 
   const primary = playing
     ? { label: t.piano.pause, run: pause, disabled: false }
@@ -817,7 +852,7 @@ export function PianoPage() {
                       <Button
                         className="piano-icon-btn"
                         aria-label={t.piano.shareLabel(piece.title)}
-                        onClick={() => void sharePiece(piece)}
+                        onClick={(e) => openShare(piece, e.currentTarget)}
                       >
                         <ShareIcon />
                       </Button>
@@ -838,16 +873,6 @@ export function PianoPage() {
                         </MenuContent>
                       </Menu>
                     </div>
-                    {shownLink?.id === piece.id && (
-                      <input
-                        className="piano-link"
-                        readOnly
-                        value={shownLink.url}
-                        aria-label={t.piano.linkLabel(piece.title)}
-                        autoFocus
-                        onFocus={(e) => e.currentTarget.select()}
-                      />
-                    )}
                   </li>
                 )
               })}
@@ -855,6 +880,16 @@ export function PianoPage() {
           )}
         </section>
       </main>
+
+      <ShareDialog
+        piece={sharedPiece}
+        open={Boolean(share?.open && sharedPiece)}
+        session={share?.session ?? 0}
+        name={shareName}
+        finalFocus={() => shareReturnRef.current}
+        onOpenChange={(open) => setShare((prev) => (prev ? { ...prev, open } : prev))}
+        onCommit={commitShare}
+      />
 
       <section className="piano-dock">
         <div className="piano-felt" aria-hidden="true" />

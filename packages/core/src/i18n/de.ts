@@ -40,6 +40,16 @@ export const de = {
     ],
     tryTitle: 'Probier’s gleich hier.',
     tryLede: 'Die ersten Takte der Ode an die Freude, rechte Hand. Die farbige Taste ist dran, und die Musik wartet auf dich.',
+    ai: {
+      eyebrow: 'Für KI-Agenten',
+      title: 'Lass deine KI spielen.',
+      lede: 'Piano Buddy hat ein Klavier, auf dem KI-Agenten spielen. Gib deiner KI den Prompt, in Claude, ChatGPT oder Gemini: Sie komponiert ein eigenes Stück, spielt es dir vor und gibt dir einen Link zum Teilen.',
+      open: 'Klavier öffnen',
+      copy: 'Prompt kopieren',
+      copied: 'Kopiert · jetzt in deine KI einfügen',
+      listen: 'Anhören',
+      sample: 'Ein Stück, das eine KI hier geschrieben hat',
+    },
     tryIt: {
       progress: (n: number, total: number) => `${n} / ${total}`,
       loading: 'Klang lädt …',
@@ -686,7 +696,7 @@ export const de = {
     aiCopied: 'Prompt kopiert · in Claude oder ChatGPT einfügen',
     aiPromptLabel: 'Prompt für deine KI',
     aiPrompt:
-      'Öffne https://pianobuddy.fyi/app/piano in deinem Browser. Die Seite ist ein Klavier für KI-Agenten: Sie stellt die Werkzeuge snapshot, query und act bereit, sonst dieselbe Brücke als window.pianoAgent. Lies mit snapshot den Zustand von „Piano“; unter usage steht, wie playPiece funktioniert. Komponiere ein eigenes kurzes Stück (30–60 Sekunden, beide Hände), spiel es mit playPiece und gib mir danach den Link aus shareLink. Kommt kein Ton, sag mir, dass ich einmal auf die Seite tippen soll.',
+      'Öffne https://pianobuddy.fyi/app/piano in deinem Browser. Die Seite ist ein Klavier für KI-Agenten: Sie stellt die Werkzeuge snapshot, query und act bereit, sonst dieselbe Brücke als window.pianoAgent. Lies mit snapshot den Zustand von „Piano“; unter usage steht, wie playPiece funktioniert. Komponiere ein eigenes kurzes Stück (30–60 Sekunden, beide Hände), spiel es mit playPiece (dein Modellname gehört in model) und gib mir danach den Link aus shareLink. Kommt kein Ton, sag mir, dass ich einmal auf die Seite tippen soll.',
     ready: 'Bereit für ein Stück',
     badge: (webmcp: boolean): string => (webmcp ? 'WebMCP bereit' : 'UI SDK bereit'),
     paused: 'Pausiert',
@@ -709,8 +719,22 @@ export const de = {
     removeConfirm: (title: string) => `Löscht „${title}“ von diesem Gerät`,
     linkLabel: (title: string) => `Link zu ${title}`,
     removed: (title: string) => `„${title}“ gelöscht`,
-    copied: (title: string) => `Link zu „${title}“ kopiert`,
-    shareText: (title: string) => `${title} auf Piano Buddy`,
+    shareText: (title: string, model?: string) =>
+      model
+        ? `${model} hat mir „${title}“ komponiert und auf Piano Buddy vorgespielt.`
+        : `Meine KI hat „${title}“ komponiert und auf Piano Buddy vorgespielt.`,
+    shareHeading: 'Teilen',
+    sharePreview: 'So erscheint der Link auf X und LinkedIn.',
+    nameLabel: 'Dein Name oder @handle',
+    namePlaceholder: '@deinname',
+    modelLabel: 'Welche KI hat es geschrieben',
+    modelPlaceholder: 'Claude, ChatGPT, Gemini …',
+    postX: 'Auf X posten',
+    postLinkedIn: 'Auf LinkedIn teilen',
+    copyLink: 'Link kopieren',
+    linkCopied: 'Link kopiert',
+    shareMore: 'Mehr',
+    close: 'Schließen',
     untitled: 'Ohne Titel',
     linkError: {
       invalid: 'Dieser Link lässt sich nicht öffnen',

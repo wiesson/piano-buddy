@@ -678,3 +678,284 @@
   background: color-mix(in srgb, var(--hand-r) 28%, var(--bg-2));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hand-r) 70%, transparent);
 }
+
+/* Teilen: mittig als Dialog, auf kleinen Touch-Bildschirmen als Blatt von unten */
+.piano-share-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(10 6 5 / 0.55);
+  transition: opacity 200ms ease;
+}
+
+.piano-share-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.piano-share {
+  --sheet-backdrop: rgb(10 6 5 / 0.55);
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(440px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 18px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 20px;
+  background: var(--bg-2);
+  color: var(--fg);
+  box-shadow:
+    0 0 0 1px var(--bg-3),
+    0 24px 64px rgb(0 0 0 / 0.45);
+  outline: none;
+}
+
+.piano-share[data-presentation='dialog'] {
+  transition:
+    opacity 180ms ease,
+    translate 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.piano-share[data-presentation='dialog']:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 12px;
+  scale: 0.97;
+}
+
+.piano-share[data-presentation='sheet'] {
+  inset: auto 0 auto 0;
+  width: 100%;
+  max-height: calc(100dvh - 24px);
+  margin: 0;
+  padding-bottom: max(20px, calc(var(--sab, 0px) + 12px));
+  border-radius: 22px 22px 0 0;
+}
+
+.piano-share[data-presentation='sheet']::before {
+  content: '';
+  align-self: center;
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: -8px 0 -4px;
+  border-radius: 999px;
+  background: var(--bg-3);
+}
+
+.piano-share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -8px;
+}
+
+.piano-share-heading {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+}
+
+/* Die Vorschaukarte zeigt, was X und LinkedIn zeigen: immer dunkel, wie das Bild */
+.piano-share-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 40px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #241a17;
+  color: #f3ebdd;
+  box-shadow: inset 0 0 0 1px rgb(243 235 221 / 0.06);
+}
+
+.piano-share-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #b9ab98;
+}
+
+.piano-share-card-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.piano-share-card-brand::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #d3a04d;
+}
+
+.piano-share-card-pill {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #2f231f;
+  color: #f3ebdd;
+}
+
+.piano-share-card-title {
+  margin-top: 6px;
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.piano-share-card-for {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #b9ab98;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.piano-share-card-keys {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26px;
+  border-top: 3px solid #8e2f2b;
+  background:
+    linear-gradient(
+        90deg,
+        transparent 0 11px,
+        #1a1210 11px 20px,
+        transparent 20px 27px,
+        #1a1210 27px 36px,
+        transparent 36px 59px,
+        #1a1210 59px 68px,
+        transparent 68px 75px,
+        #1a1210 75px 84px,
+        transparent 84px 91px,
+        #1a1210 91px 100px,
+        transparent 100px
+      )
+      0 0 / 112px 55% repeat-x,
+    repeating-linear-gradient(90deg, transparent 0 15px, #120c0a 15px 16px),
+    #f3ebdd;
+}
+
+.piano-share-caption {
+  margin: -6px 0 2px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.piano-share-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.piano-share-field {
+  display: grid;
+  gap: 5px;
+}
+
+.piano-share-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-dim);
+}
+
+.piano-share-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--bg-3);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 16px;
+}
+
+.piano-share-input::placeholder {
+  color: color-mix(in srgb, var(--fg-dim) 70%, transparent);
+}
+
+.piano-share-input:focus-visible {
+  outline: 2px solid var(--hand-r);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+.piano-share-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.piano-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  background: var(--bg-3);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.piano-share-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bg-3) 80%, var(--fg));
+}
+
+.piano-share-btn:focus-visible {
+  outline: 2px solid var(--hand-r);
+  outline-offset: 2px;
+}
+
+.piano-share-x {
+  grid-column: 1 / -1;
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.piano-share-x:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 85%, var(--bg));
+}
+
+.piano-share-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piano-share,
+  .piano-share-backdrop {
+    transition: none;
+  }
+}

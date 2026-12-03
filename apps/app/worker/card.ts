@@ -53,13 +53,11 @@ export function litKeys(piece: SharePiece): Map<number, 'L' | 'R'> {
   return new Map(top.map(([midi, c]) => [midi, c.left * 2 > c.n ? 'L' : 'R']))
 }
 
-function titleSize(title: string): number {
+// Mit Namenszeile darunter bleibt dem Titel etwas weniger Höhe
+function titleSize(title: string, withAuthor = false): number {
   const n = Array.from(title).length
-  if (n <= 14) return 104
-  if (n <= 24) return 88
-  if (n <= 36) return 72
-  if (n <= 56) return 60
-  return 52
+  const size = n <= 14 ? 104 : n <= 24 ? 88 : n <= 36 ? 72 : n <= 56 ? 60 : 52
+  return withAuthor ? Math.round(size * 0.86) : size
 }
 
 const esc = (s: string) =>
@@ -101,10 +99,11 @@ export function cardHtml(piece: SharePiece): string {
   return `<div style="position:relative;display:flex;width:${CARD_WIDTH}px;height:${CARD_HEIGHT}px;background:${C.bg};color:${C.fg}">
   <div style="position:absolute;left:72px;right:72px;top:56px;display:flex;justify-content:space-between;align-items:center;font-family:'Geist Mono';font-size:22px;color:${C.dim}">
     <div style="display:flex;align-items:center;gap:14px"><div style="width:14px;height:14px;border-radius:999px;background:${C.gold}"></div>Piano Buddy</div>
-    <div style="display:flex;font-size:18px;padding:7px 16px;border-radius:999px;background:${C.bg2};color:${C.fg}">Composed by AI</div>
+    <div style="display:flex;font-size:18px;padding:7px 16px;border-radius:999px;background:${C.bg2};color:${C.fg}">Composed by ${esc(piece.model ?? 'AI')}</div>
   </div>
-  <div style="position:absolute;left:72px;top:122px;width:1056px;height:220px;display:flex;align-items:center">
-    <div style="font-family:'Geist Serif';font-size:${titleSize(piece.title)}px;line-height:1.05;letter-spacing:-0.02em">${esc(piece.title)}</div>
+  <div style="position:absolute;left:72px;top:122px;width:1056px;height:220px;display:flex;flex-direction:column;justify-content:center;gap:16px">
+    <div style="font-family:'Geist Serif';font-size:${titleSize(piece.title, Boolean(piece.author))}px;line-height:1.05;letter-spacing:-0.02em">${esc(piece.title)}</div>
+    ${piece.author ? `<div style="font-family:'Geist Mono';font-size:26px;color:${C.dim}">for ${esc(piece.author)}</div>` : ''}
   </div>
   <div style="position:absolute;left:74px;top:356px;display:flex;gap:18px;font-family:'Geist Mono';font-size:23px;color:${C.dim}">
     <div>${esc(facts)}</div><div style="color:${C.gold}">▶ Tap to listen</div>

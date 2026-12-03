@@ -1,7 +1,7 @@
 import { createRovingFocus, definePrimitive } from '@ui-sdk/core'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { parseNote as parseCoreNote } from '@piano/core/music/notes'
-import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
+import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanField, cleanTitle } from '@piano/core/music/pianoShare'
 
 export const PIANO_LO = 36
 export const PIANO_HI = 84
@@ -14,16 +14,19 @@ export type PieceNote = {
   hand?: 'L' | 'R'
 }
 
+/** `model`: die KI, die das Stück geschrieben hat; `author`: der Mensch dahinter, nur bei geteilten Stücken. */
 export type NormalizedPiece = {
   title: string
   bpm: number
   notes: PieceNote[]
+  model?: string
+  author?: string
 }
 
 const MAX_PIECE_NOTES = MAX_NOTES
 
 export const PIANO_USAGE =
-  "playPiece({ title, bpm 20-240, notes: [{ note 'C4' | 'F#4' | 'Bb3' or midi 21-108, beat (start, in beats), dur (in beats), velocity 1-127 or 0-1, hand 'L' | 'R' }] }) plays a piece and saves it to the library. playPiece('<title>') plays a saved piece again. savePiece(piece) saves without playing, deletePiece('<title>') removes one, shareLink('<title>'?) returns a link to it or to the current piece. pause() and resume() hold and continue at the same spot, setLoop(true) repeats the piece endlessly, stop() ends it. Note names are English: B is B natural, Bb is B flat."
+  "playPiece({ title, bpm 20-240, model?: the AI that wrote it, like 'Claude Sonnet' or 'ChatGPT', notes: [{ note 'C4' | 'F#4' | 'Bb3' or midi 21-108, beat (start, in beats), dur (in beats), velocity 1-127 or 0-1, hand 'L' | 'R' }] }) plays a piece and saves it to the library. playPiece('<title>') plays a saved piece again. savePiece(piece) saves without playing, deletePiece('<title>') removes one, shareLink('<title>'?, '<model>'?) returns a link to it or to the current piece; the link names the model and, if the person set one, their name. pause() and resume() hold and continue at the same spot, setLoop(true) repeats the piece endlessly, stop() ends it. Note names are English: B is B natural, Bb is B flat."
 
 const LETTER: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 }
 
@@ -109,7 +112,8 @@ export function normalizePiece(input: unknown): NormalizedPiece {
     return { midi, beat, dur, velocity, ...(hand ? { hand } : {}) }
   })
 
-  return { title, bpm, notes }
+  const model = cleanField(typeof obj.model === 'string' ? obj.model : undefined)
+  return { title, bpm, notes, ...(model ? { model } : {}) }
 }
 
 export type AgentPianoOptions = {
@@ -130,7 +134,7 @@ export type AgentPianoOptions = {
   onFindPiece?: (title: string) => NormalizedPiece | undefined
   onSavePiece?: (piece: NormalizedPiece) => void
   onDeletePiece?: (title: string) => boolean
-  onShareLink?: (title: string | undefined) => string | undefined
+  onShareLink?: (title: string | undefined, model: string | undefined) => string | undefined
   onPause?: () => boolean
   onResume?: () => boolean
   onLoop?: (on: boolean) => void
@@ -256,9 +260,10 @@ export const agentPiano = definePrimitive({
         context.options().onDeletePiece?.(name)
         return `Deleted "${name}"`
       },
-      shareLink: (title?: unknown) => {
-        const name = title === undefined || title === '' ? undefined : find(title).title
-        const url = context.options().onShareLink?.(name)
+      shareLink: (title?: unknown, model?: unknown) => {
+        // JSON-Argumente kennen kein undefined: Wer nur das Modell nennt, schickt null als Titel
+        const name = title === undefined || title === null || title === '' ? undefined : find(title).title
+        const url = context.options().onShareLink?.(name, cleanField(typeof model === 'string' ? model : undefined) || undefined)
         if (!url) throw new Error('No link yet: play or save a piece first.')
         return url
       },

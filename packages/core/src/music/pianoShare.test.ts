@@ -120,6 +120,66 @@ describe('Stück teilen per Link', () => {
     expect(decodePieceBytes(new Uint8Array([1, 90, ok.length, ...ok, 1, 0, 60, 48, 80])).title).toHaveLength(80)
   })
 
+  it('schreibt ohne Modell und Autor weiter Version 1, Byte für Byte wie bisher', () => {
+    const bytes = encodePieceBytes({ ...piece, model: '  ', author: '' })
+    expect(bytes[0]).toBe(1)
+    expect(bytes).toEqual(encodePieceBytes(piece))
+  })
+
+  it('öffnet einen Link der Version 1 ohne Modell und Autor', () => {
+    const v1 = new Uint8Array([1, 90, 4, 0x4c, 0x69, 0x65, 0x64, 1, 0, 60, 48, 80])
+    const back = decodePieceBytes(v1)
+    expect(back.title).toBe('Lied')
+    expect(back).not.toHaveProperty('model')
+    expect(back).not.toHaveProperty('author')
+  })
+
+  it('trägt Modell und Autor in Version 2 hin und zurück, auch mit Umlauten', async () => {
+    const shared = { ...piece, model: 'Claude Sonnet 5.5', author: '@wiesson · Jürgen' }
+    const code = await encodePiece(shared)
+    const back = await decodePiece(code)
+    expect(back.model).toBe('Claude Sonnet 5.5')
+    expect(back.author).toBe('@wiesson · Jürgen')
+    expect(back.title).toBe(piece.title)
+    expect(back.notes).toHaveLength(4)
+    expect(encodePieceBytes(shared)[0]).toBe(2)
+  })
+
+  it('trägt auch nur ein Feld, das andere bleibt leer', async () => {
+    const onlyModel = await decodePiece(await encodePiece({ ...piece, model: 'ChatGPT' }))
+    expect(onlyModel.model).toBe('ChatGPT')
+    expect(onlyModel).not.toHaveProperty('author')
+    const onlyAuthor = await decodePiece(await encodePiece({ ...piece, author: '@arne' }))
+    expect(onlyAuthor.author).toBe('@arne')
+    expect(onlyAuthor).not.toHaveProperty('model')
+  })
+
+  it('bereinigt Modell und Autor wie Titel und kürzt sie auf 40 Zeichen', async () => {
+    const back = await decodePiece(
+      await encodePiece({ ...piece, model: ' Chat\u202EGPT\n4 ', author: 'x'.repeat(39) + '🎹' + 'y' }),
+    )
+    expect(back.model).toBe('ChatGPT 4')
+    expect(back.author).toBe('x'.repeat(39) + '🎹')
+  })
+
+  it('lehnt gebaute Links der Version 2 mit zu langem oder kaputtem Feld ab', () => {
+    const enc = (s: string) => [...new TextEncoder().encode(s)]
+    const v2 = (model: number[], author: number[]) =>
+      new Uint8Array([2, 90, 4, ...enc('Lied'), model.length, ...model, author.length, ...author, 1, 0, 60, 48, 80])
+    expect(decodePieceBytes(v2(enc('m'.repeat(40)), enc('@a'))).model).toHaveLength(40)
+    expect(() => decodePieceBytes(v2(enc('m'.repeat(41)), []))).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(() => decodePieceBytes(v2([], [0x41, 0xc3]))).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(() => decodePieceBytes(new Uint8Array([2, 90, 4, ...enc('Lied'), 9, 0x41]))).toThrow(
+      expect.objectContaining({ code: 'truncated' }),
+    )
+  })
+
+  it('meldet eine unbekannte Version als version', () => {
+    expect(() => decodePieceBytes(new Uint8Array([3, 90, 0, 1, 0, 60, 48, 80]))).toThrow(
+      expect.objectContaining({ code: 'version' }),
+    )
+  })
+
   it('hält ein Stück mit 200 Noten unter 1200 Zeichen', async () => {
     const notes = Array.from({ length: 200 }, (_, i) => ({ midi: 60 + (i % 8), beat: i / 2, dur: 0.45, velocity: 60 + (i % 30), hand: 'R' as const }))
     expect((await encodePiece({ title: 'Lang', bpm: 90, notes })).length).toBeLessThan(1200)

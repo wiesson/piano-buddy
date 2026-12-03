@@ -1,7 +1,8 @@
 import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
 import type { NormalizedPiece, PieceNote } from './agentPiano'
 
-export type LibraryPiece = NormalizedPiece & { id: string; savedAt: number }
+/** `imported`: kam über einen geteilten Link; sein Autor bleibt beim Weiterteilen stehen. */
+export type LibraryPiece = NormalizedPiece & { id: string; savedAt: number; imported?: boolean }
 
 const KEY = 'piano.library.v1'
 const MAX_PIECES = 60
@@ -161,7 +162,10 @@ function isLibraryPiece(p: unknown): p is LibraryPiece {
     Array.isArray(x.notes) &&
     x.notes.length > 0 &&
     x.notes.length <= MAX_NOTES &&
-    x.notes.every(isNote)
+    x.notes.every(isNote) &&
+    (x.model === undefined || typeof x.model === 'string') &&
+    (x.author === undefined || typeof x.author === 'string') &&
+    (x.imported === undefined || typeof x.imported === 'boolean')
   )
 }
 
@@ -184,10 +188,34 @@ export function saveLibrary(pieces: LibraryPiece[]) {
 }
 
 /** Gleicher Titel ersetzt das alte Stück; das neueste steht oben. */
-export function upsertPiece(pieces: LibraryPiece[], piece: NormalizedPiece): { pieces: LibraryPiece[]; saved: LibraryPiece } {
+// Ohne neues Modell bleibt das eigene bisherige stehen: Ein Agent, der ein Stück überarbeitet, nennt es nicht immer neu.
+export function upsertPiece(
+  pieces: LibraryPiece[],
+  piece: NormalizedPiece & { imported?: boolean },
+): { pieces: LibraryPiece[]; saved: LibraryPiece } {
   const existing = pieces.find((p) => titleKey(p.title) === titleKey(piece.title))
-  const saved: LibraryPiece = { ...piece, id: existing?.id ?? newId(), savedAt: Date.now() }
+  const model = piece.imported || existing?.imported ? piece.model : (piece.model ?? existing?.model)
+  // savedAt steigt immer: Zwei Fassungen in derselben Millisekunde bekämen sonst denselben Link aus dem Speicher
+  const savedAt = Math.max(Date.now(), (existing?.savedAt ?? 0) + 1)
+  const saved: LibraryPiece = { ...piece, id: existing?.id ?? newId(), savedAt }
+  if (model) saved.model = model
+  else delete saved.model
   return { pieces: [saved, ...pieces.filter((p) => p.id !== saved.id)].slice(0, MAX_PIECES), saved }
+}
+
+/** Modell und Name ändern das Stück nicht: Es bleibt an seinem Platz, leere Werte fallen weg. */
+export function setPieceFields(pieces: LibraryPiece[], id: string, fields: { model?: string; author?: string }): LibraryPiece[] {
+  return pieces.map((p) => {
+    if (p.id !== id) return p
+    const next = { ...p }
+    for (const key of ['model', 'author'] as const) {
+      if (!(key in fields)) continue
+      const value = fields[key]
+      if (value) next[key] = value
+      else delete next[key]
+    }
+    return next
+  })
 }
 
 export function findPiece(pieces: LibraryPiece[], title: string): LibraryPiece | undefined {

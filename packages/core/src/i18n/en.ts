@@ -38,6 +38,16 @@ export const en: Messages = {
     ],
     tryTitle: 'Try it right here.',
     tryLede: 'The opening bars of Ode to Joy, right hand. The coloured key is next, and the music waits for you.',
+    ai: {
+      eyebrow: 'For AI agents',
+      title: 'Let your AI play.',
+      lede: 'Piano Buddy has a piano that AI agents can play. Give your AI the prompt, in Claude, ChatGPT or Gemini: it composes a piece of its own, plays it for you and gives you a link to share.',
+      open: 'Open the piano',
+      copy: 'Copy the prompt',
+      copied: 'Copied · now paste it into your AI',
+      listen: 'Listen',
+      sample: 'A piece an AI wrote here',
+    },
     tryIt: {
       progress: (n: number, total: number) => `${n} / ${total}`,
       loading: 'Loading sound …',
@@ -681,7 +691,7 @@ export const en: Messages = {
     aiCopied: 'Prompt copied · paste it into Claude or ChatGPT',
     aiPromptLabel: 'Prompt for your AI',
     aiPrompt:
-      'Open https://pianobuddy.fyi/app/piano in your browser. The page is a piano for AI agents: it offers the tools snapshot, query and act, or the same bridge as window.pianoAgent. Read the state of "Piano" with snapshot; its usage text explains playPiece. Compose a short piece of your own (30–60 seconds, both hands), play it with playPiece and then give me the link from shareLink. If there is no sound, tell me to tap the page once.',
+      'Open https://pianobuddy.fyi/app/piano in your browser. The page is a piano for AI agents: it offers the tools snapshot, query and act, or the same bridge as window.pianoAgent. Read the state of "Piano" with snapshot; its usage text explains playPiece. Compose a short piece of your own (30–60 seconds, both hands), play it with playPiece (put your model name in model) and then give me the link from shareLink. If there is no sound, tell me to tap the page once.',
     ready: 'Ready for a piece',
     badge: (webmcp) => (webmcp ? 'WebMCP ready' : 'UI SDK ready'),
     paused: 'Paused',
@@ -704,8 +714,22 @@ export const en: Messages = {
     removeConfirm: (title) => `Deletes “${title}” from this device`,
     linkLabel: (title) => `Link to ${title}`,
     removed: (title) => `Deleted “${title}”`,
-    copied: (title) => `Link to “${title}” copied`,
-    shareText: (title) => `${title} on Piano Buddy`,
+    shareText: (title, model) =>
+      model
+        ? `${model} composed “${title}” for me and played it on Piano Buddy.`
+        : `My AI composed “${title}” and played it on Piano Buddy.`,
+    shareHeading: 'Share',
+    sharePreview: 'This is how the link shows up on X and LinkedIn.',
+    nameLabel: 'Your name or @handle',
+    namePlaceholder: '@yourname',
+    modelLabel: 'Which AI wrote it',
+    modelPlaceholder: 'Claude, ChatGPT, Gemini …',
+    postX: 'Post on X',
+    postLinkedIn: 'Share on LinkedIn',
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied',
+    shareMore: 'More',
+    close: 'Close',
     untitled: 'Untitled',
     linkError: {
       invalid: 'This link can’t be opened',

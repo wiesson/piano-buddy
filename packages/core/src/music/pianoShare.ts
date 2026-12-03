@@ -1,7 +1,10 @@
 export type ShareNote = { midi: number; beat: number; dur: number; velocity: number; hand?: 'L' | 'R' }
-export type SharePiece = { title: string; bpm: number; notes: ShareNote[] }
+/** `model`: die KI, die das Stück geschrieben hat; `author`: der Mensch dahinter (Name oder @handle). */
+export type SharePiece = { title: string; bpm: number; notes: ShareNote[]; model?: string; author?: string }
 
+// Version 1: nur Titel und Noten. Version 2 hängt Modell und Autor an; geschrieben nur, wenn eins davon gesetzt ist.
 const VERSION = 1
+const VERSION_FIELDS = 2
 const TICKS = 48
 export const MAX_NOTES = 512
 export const MAX_BEAT = 4096
@@ -11,14 +14,25 @@ const MAX_RAW = 16_384
 const HAND_BIT = 0x80
 const TITLE_BYTES = 255
 const TITLE_CHARS = 80
+export const FIELD_CHARS = 40
+const FIELD_BYTES = 160
 // BiDi-Steuerzeichen wie U+202E drehen die Anzeige um („…exe.txt“); ZWJ bleibt, sonst zerfallen Emoji-Folgen
 const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g
 const CONTROL = /[\p{Cc}\u2028\u2029]/gu
 
+function cleanText(text: string, maxChars: number): string {
+  const flat = text.replace(BIDI, '').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()
+  return Array.from(flat).slice(0, maxChars).join('').trim()
+}
+
 /** Ein Titel in einer Zeile: ohne Steuer- und BiDi-Zeichen, höchstens 80 Zeichen, nie mitten in einem Zeichen gekürzt. */
 export function cleanTitle(title: string): string {
-  const flat = title.replace(BIDI, '').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()
-  return Array.from(flat).slice(0, TITLE_CHARS).join('').trim()
+  return cleanText(title, TITLE_CHARS)
+}
+
+/** Modell oder Autor: dieselben Regeln wie beim Titel, höchstens 40 Zeichen. */
+export function cleanField(value: string | undefined): string {
+  return typeof value === 'string' ? cleanText(value, FIELD_CHARS) : ''
 }
 
 /** Fehlerarten des Codecs: Die Oberfläche übersetzt den Code, Agenten lesen die englische Meldung. */
@@ -96,11 +110,11 @@ async function decompress(bytes: Uint8Array): Promise<Uint8Array> {
   return out
 }
 
-function titleBytes(title: string): Uint8Array {
+function textBytes(text: string, maxBytes: number): Uint8Array {
   const enc = new TextEncoder()
-  let chars = Array.from(cleanTitle(title))
+  let chars = Array.from(text)
   let bytes = enc.encode(chars.join(''))
-  while (bytes.length > TITLE_BYTES) {
+  while (bytes.length > maxBytes) {
     chars = chars.slice(0, -1)
     bytes = enc.encode(chars.join(''))
   }
@@ -109,8 +123,13 @@ function titleBytes(title: string): Uint8Array {
 
 export function encodePieceBytes(piece: SharePiece): Uint8Array {
   if (piece.notes.length < 1 || piece.notes.length > MAX_NOTES) throw new ShareError('count')
-  const title = titleBytes(piece.title)
-  const out: number[] = [VERSION, Math.max(20, Math.min(240, Math.round(piece.bpm))), title.length, ...title]
+  const title = textBytes(cleanTitle(piece.title), TITLE_BYTES)
+  const model = textBytes(cleanField(piece.model), FIELD_BYTES)
+  const author = textBytes(cleanField(piece.author), FIELD_BYTES)
+  const fields = model.length > 0 || author.length > 0
+  const bpm = Math.max(20, Math.min(240, Math.round(piece.bpm)))
+  const out: number[] = [fields ? VERSION_FIELDS : VERSION, bpm, title.length, ...title]
+  if (fields) out.push(model.length, ...model, author.length, ...author)
   pushVarint(out, piece.notes.length)
   const notes = piece.notes
     .map((n) => ({ ...n, tick: Math.round(Math.max(0, Math.min(MAX_BEAT, n.beat)) * TICKS) }))
@@ -144,21 +163,27 @@ export function decodePieceBytes(bytes: Uint8Array, untitled = 'Untitled'): Shar
     }
     throw new ShareError('invalid')
   }
-  if (byte() !== VERSION) throw new ShareError('version')
+  // Der Encoder schreibt nie mehr als die Grenze: Längere Texte kommen nur aus gebauten Links
+  const text = (maxChars: number) => {
+    const len = byte()
+    if (i + len > bytes.length) throw new ShareError('truncated')
+    let raw: string
+    try {
+      raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(i, i + len))
+    } catch {
+      throw new ShareError('invalid')
+    }
+    if (Array.from(raw).length > maxChars) throw new ShareError('invalid')
+    i += len
+    return raw
+  }
+  const version = byte()
+  if (version !== VERSION && version !== VERSION_FIELDS) throw new ShareError('version')
   const bpm = byte()
   if (bpm < 20 || bpm > 240) throw new ShareError('invalid')
-  const titleLen = byte()
-  if (i + titleLen > bytes.length) throw new ShareError('truncated')
-  let rawTitle: string
-  try {
-    rawTitle = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(i, i + titleLen))
-  } catch {
-    throw new ShareError('invalid')
-  }
-  // Der Encoder schreibt seit der ersten Version höchstens 80 Zeichen: Mehr kommt nur aus gebauten Links
-  if (Array.from(rawTitle).length > TITLE_CHARS) throw new ShareError('invalid')
-  const title = cleanTitle(rawTitle) || untitled
-  i += titleLen
+  const title = cleanTitle(text(TITLE_CHARS)) || untitled
+  const model = version === VERSION_FIELDS ? cleanField(text(FIELD_CHARS)) : ''
+  const author = version === VERSION_FIELDS ? cleanField(text(FIELD_CHARS)) : ''
   const count = varint()
   if (count < 1 || count > MAX_NOTES) throw new ShareError('invalid')
   const notes: ShareNote[] = []
@@ -177,7 +202,7 @@ export function decodePieceBytes(bytes: Uint8Array, untitled = 'Untitled'): Shar
     notes.push({ midi, beat: tick / TICKS, dur: dur / TICKS, velocity, ...(hand ? { hand } : {}) })
   }
   if (i !== bytes.length) throw new ShareError('invalid')
-  return { title, bpm, notes }
+  return { title, bpm, notes, ...(model ? { model } : {}), ...(author ? { author } : {}) }
 }
 
 /** Sofort verfügbar, dafür länger: für Links, die nicht auf die Komprimierung warten können. */
