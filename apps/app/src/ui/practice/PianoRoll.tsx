@@ -1,12 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import { createParts } from '@ui-sdk/react/primitive'
-import { pianoKeys } from './pianoKeys'
 import { t } from '@piano/core/i18n'
 import type { ScoreNote } from '@piano/core/music/lessons'
 import { isBlack } from '@piano/core/music/notes'
 import { displayNoteName, displayNoteLabel, spelledNoteName } from '@piano/core/i18n/noteNames'
 import { spell } from '@piano/core/music/notation'
 import { getVariant } from './variants'
+import {
+  DARK,
+  FELT_H,
+  PAPER,
+  drawKeys,
+  keyAt,
+  keyGeometry,
+  keyRect,
+  keyboardHeight,
+  roundRect,
+  whiteAt,
+  whiteIndex,
+  type KeyLayout,
+} from '../shared/keyboard/keyboard'
+import { KeyButtons } from '../shared/keyboard/KeyButtons'
 
 export interface RollView {
   notes: ScoreNote[]
@@ -74,84 +87,6 @@ export interface NoteLook {
 /** So lange steht ein Hinweis über der Taste */
 export const TAG_MS = 1100
 
-/** Abend: Lack und Elfenbein */
-const DARK = {
-  lane: '#2b201c',
-  laneLine: 'rgba(243,235,221,0.06)',
-  barLine: 'rgba(243,235,221,0.14)',
-  keyBed: '#120c0a',
-  ivory: '#f3ebdd',
-  ivoryShade: '#d9cdb8',
-  ebony: '#1a1210',
-  // gedrückt: weiße Tasten etwas dunkler, schwarze etwas heller
-  ivoryPressed: '#ddd0bb',
-  ebonyPressed: '#3a2d28',
-  felt: '#8e2f2b',
-  wrong: '#e0533f',
-  hit: '#5fbf7e',
-  onHit: '#1d1512',
-  L: '#4f9db5',
-  R: '#d3a04d',
-  // Schrift auf den Blöcken der linken und rechten Hand
-  onL: '#241a17',
-  onR: '#241a17',
-  // Tasten außerhalb des Stücks: leicht grau
-  dimIvory: '#d4c9b8',
-  dimEbony: '#3a2f2b',
-  dimLane: 'rgba(16, 11, 9, 0.38)',
-}
-
-/** Tag: Papier, Petrol und Senf wie in den Gouache-Illustrationen */
-const PAPER: typeof DARK = {
-  lane: '#f6eedf',
-  laneLine: 'rgba(43,36,32,0.06)',
-  barLine: 'rgba(43,36,32,0.14)',
-  keyBed: '#cfbfa5',
-  ivory: '#fffcf6',
-  ivoryShade: '#eadfcc',
-  ebony: '#2b2420',
-  ivoryPressed: '#ece0cc',
-  ebonyPressed: '#4c4038',
-  felt: '#d0603f',
-  wrong: '#c2412d',
-  hit: '#3c9a5b',
-  onHit: '#fffcf6',
-  L: '#2f6f7a',
-  R: '#d9a441',
-  onL: '#fffcf6',
-  onR: '#2b2420',
-  dimIvory: '#e9e0d1',
-  dimEbony: '#8b7e71',
-  dimLane: 'rgba(120, 100, 80, 0.10)',
-}
-
-interface Layout {
-  lo: number
-  hi: number
-  /** Tonumfang des Stücks plus eine Taste Luft; alles außerhalb wird leicht grau gezeigt */
-  coreLo: number
-  coreHi: number
-  whites: number[]
-  keyW: number
-  /** Index der weißen Taste am linken Rand (fortlaufend über die ganze Klaviatur, auch krumm) */
-  start: number
-}
-
-/** Fortlaufender Index der weißen Tasten (C-1 = 0) und zurück: die Spur der Kamera */
-const WHITE_OF = [0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6]
-const WHITE_SEMIS = [0, 2, 4, 5, 7, 9, 11]
-const whiteIndex = (m: number) => Math.floor(m / 12) * 7 + WHITE_OF[m % 12]
-const whiteAt = (i: number) => Math.floor(i / 7) * 12 + WHITE_SEMIS[((i % 7) + 7) % 7]
-
-/**
- * Höhe der Klaviatur: hängt nur von der Fensterhöhe ab, nicht vom Platz der Ansicht. So steht sie
- * in allen Ansichten (fallend, beides, Noten) und bei jeder Hand gleich groß an derselben Stelle.
- */
-export function keyboardHeight() {
-  const vh = typeof window === 'undefined' ? 800 : window.innerHeight
-  return Math.round(Math.max(90, Math.min(200, vh * 0.2)))
-}
-const FELT_H = 6
 /** Kamera-Fahrt beim Wechsel des Tastenausschnitts (Zeitkonstante; nach ~4τ angekommen) */
 const CAMERA_TAU = 110
 
@@ -164,7 +99,7 @@ const MAX_KEY_W = 64
  */
 const MIN_KEY_W = 26
 
-function layoutKeys(notes: ScoreNote[], width: number): Layout {
+function layoutKeys(notes: ScoreNote[], width: number): KeyLayout {
   const minWhites = width < 640 ? 7 : 10
   let lo = notes.length ? Math.min(...notes.map((n) => n.midi)) : 60
   let hi = notes.length ? Math.max(...notes.map((n) => n.midi)) : 64
@@ -220,7 +155,7 @@ export function crampedKeys(notes: ScoreNote[], width: number) {
 }
 
 /** Ausschnitt einer Kamera-Stellung (linker Rand, Zahl der weißen Tasten) über dem Ziel-Layout */
-function cameraLayout(target: Layout, start: number, count: number, width: number): Layout {
+function cameraLayout(target: KeyLayout, start: number, count: number, width: number): KeyLayout {
   const first = Math.max(whiteIndex(21), Math.floor(start))
   const last = Math.min(whiteIndex(108), Math.ceil(start + count) - 1)
   const whites: number[] = []
@@ -233,48 +168,6 @@ function cameraLayout(target: Layout, start: number, count: number, width: numbe
     keyW: width / count,
     start,
   }
-}
-
-/** x-Position und Breite einer Taste */
-function keyRect(l: Layout, m: number) {
-  if (!isBlack(m)) return { x: (whiteIndex(m) - l.start) * l.keyW, w: l.keyW, black: false }
-  const w = l.keyW * 0.6
-  return { x: (whiteIndex(m - 1) + 1 - l.start) * l.keyW - w / 2, w, black: true }
-}
-
-/** Zwei Hex-Farben mischen (t = 0: a, t = 1: b) */
-function mix(a: string, b: string, t: number) {
-  const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16)
-  const c = [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t))
-  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`
-}
-
-/** Radius je Ecke: Zahl oder [oben links, oben rechts, unten rechts, unten links] */
-function roundRect(
-  g: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number | [number, number, number, number],
-) {
-  g.beginPath()
-  if (w <= 0 || h <= 0) return
-  const max = Math.min(w / 2, h / 2)
-  const radii = (typeof r === 'number' ? [r, r, r, r] : r).map((v) => Math.max(0, Math.min(v, max)))
-  g.roundRect(x, y, w, h, radii)
-}
-
-/**
- * Maße einer Taste und ihrer Einlagen aus einer Quelle. Designregel der App: Liegt eine Fläche in
- * einer anderen, ist der Abstand an allen Seiten gleich und der innere Radius = äußerer Radius
- * minus Abstand. Dieselbe Einlage nutzen die fallenden Blöcke, damit sie passgenau landen.
- */
-function keyGeometry(width: number, black: boolean) {
-  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)))
-  const radius = black ? clamp(width * 0.14, 3, 6) : clamp(width * 0.16, 6, 12)
-  const inset = black ? clamp(width * 0.12, 2, 4) : clamp(width * 0.09, 3, 6)
-  return { radius, inset, inner: Math.max(2, radius - inset) }
 }
 
 /** Fallende Noten über einer Tastatur, gezeichnet in einem Canvas. Tippen auf Tasten spielt sie. */
@@ -304,11 +197,11 @@ export function PianoRoll({
   paper?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const layoutRef = useRef<{ l: Layout; keyTop: number; keyH: number; pxPerBeat: number } | null>(null)
+  const layoutRef = useRef<{ l: KeyLayout; keyTop: number; keyH: number; pxPerBeat: number } | null>(null)
   const onScrubRef = useRef(onScrub)
   onScrubRef.current = onScrub
   // Gleiche Lage wie die Zeichnung, als React-Zustand für die zugänglichen Tasten-Knöpfe
-  const [keysLayout, setKeysLayout] = useState<{ l: Layout; keyTop: number; keyH: number } | null>(null)
+  const [keysLayout, setKeysLayout] = useState<{ l: KeyLayout; keyTop: number; keyH: number } | null>(null)
   const layoutSig = useRef('')
   // Kamera: weicher Übergang, wenn der Ausschnitt wechselt (andere Hand, anderes Stück)
   const camera = useRef<{ start: number; count: number; w: number; t: number } | null>(null)
@@ -543,14 +436,6 @@ export function PianoRoll({
         g.globalAlpha = 1
       }
 
-      // Tastenbett: dunkel in den Fugen zwischen den Tasten. Es endet, wo die Rundung der weißen
-      // Tasten beginnt: Darunter scheint der Seitengrund durch, die runden Tastenenden stehen frei
-      // statt auf einer harten Kante zur Leiste darunter.
-      g.fillStyle = C.keyBed
-      g.fillRect(0, keyTop, W, Math.max(0, keyH - geoW.radius))
-      // ohne Bett jeden Frame leeren, sonst bliebe der Umriss einer eben gedrückten Taste stehen
-      g.clearRect(0, keyTop + Math.max(0, keyH - geoW.radius), W, geoW.radius + 1)
-
       // Filzstreifen über der Tastatur
       g.fillStyle = C.felt
       g.fillRect(0, laneBottom, W, feltH)
@@ -565,95 +450,25 @@ export function PianoRoll({
       }
       const handOf = (m: number) =>
         v.hint === false ? undefined : v.notes.find((n) => n.midi === m && v.expected.has(m) && current(n))?.hand
-      // Sichtbarer Elfenbein-Bereich unter den schwarzen Tasten: Die Einlage füllt ihn mit
-      // gleichem Abstand nach oben (zur schwarzen Taste), zu den Seiten und nach unten.
-      const blackH = keyH * 0.62
-      const whiteInlayH = Math.max(12, keyH - blackH - geoW.inset * 2)
-      const labelSize = Math.min(l.keyW * 0.42, 20, whiteInlayH * 0.56)
-      // auch ohne Bahn (nur Klaviatur) mittig beschriften
-      g.textAlign = 'center'
-      g.textBaseline = 'middle'
-      const drawKey = (m: number) => {
-        const { x, w, black } = keyRect(l, m)
-        const h = black ? blackH : keyH
-        const kg = black ? geoB : geoW
-        // Taste: oben eckig (verschwindet unter dem Filz), unten gerundet; weiße mit 1 px Fuge
-        const kx = black ? x : x + 1
-        const kw = black ? w : w - 2
-        // Drück-Optik: Die Taste sinkt beim Anschlag ein, die Vorderkante hebt sich und gibt
-        // das dunkle Tastenbett frei; dazu wird sie dunkler (weiß) bzw. heller (schwarz)
-        const pressed = v.press(m)
-        const sink = pressed * (black ? 2.5 : 4)
-        const bottom = keyTop + h - sink
-        const hand = handOf(m)
-        const flash = flashOf(m)
-        const dim = m < l.coreLo || m > l.coreHi
-        const base = black ? (dim ? C.dimEbony : C.ebony) : dim ? C.dimIvory : C.ivory
-        g.fillStyle = pressed > 0 ? mix(base, black ? C.ebonyPressed : C.ivoryPressed, pressed) : base
-        roundRect(g, kx, keyTop, kw, h - sink, [0, 0, kg.radius, kg.radius])
-        g.fill()
-        if (!black) {
-          g.fillStyle = C.ivoryShade
-          g.fillRect(kx, keyTop, kw, 3)
-        }
-        // Einlage: gleicher Abstand links, rechts, unten; Radius = Tastenradius − Abstand
-        const ix = kx + kg.inset
-        const iw = kw - kg.inset * 2
-        const ih = black ? h * 0.42 : whiteInlayH
-        const iy = bottom - kg.inset - ih
-        // Abgehakt (Variante B): Getroffene Töne des Schritts bleiben grün, auch ohne Leuchthilfe
-        const done = check && v.struck.has(m) && v.expected.has(m)
-        if (done) {
-          g.fillStyle = C.hit
-          roundRect(g, ix, iy, iw, ih, kg.inner)
-          g.fill()
-        } else if (hand) {
-          g.fillStyle = C[hand]
-          g.globalAlpha = v.struck.has(m) ? 1 : 0.85
-          roundRect(g, ix, iy, iw, ih, kg.inner)
-          g.fill()
-          g.globalAlpha = 1
-        }
-        if (flash?.kind === 'wrong' && v.feel?.wrong === 'soft') {
-          // Leise: nur ein roter Rand in der Einlage, kurz (nichts beschämt)
-          g.strokeStyle = C.wrong
-          g.lineWidth = 2.5
-          g.globalAlpha = Math.max(0, 1 - flash.age / 500)
-          roundRect(g, ix + 1.25, keyTop + kg.inset + 1.25, iw - 2.5, h - sink - kg.inset * 2 - 2.5, [0, 0, kg.inner, kg.inner])
-          g.stroke()
-          g.globalAlpha = 1
-        } else if (flash) {
-          // Rückmeldung füllt die ganze Taste innerhalb desselben Abstands
-          const a = Math.max(0, 1 - flash.age / 900)
-          const strong = green && flash.kind === 'hit'
-          g.fillStyle = flash.kind === 'wrong' ? C.wrong : strong ? C.hit : 'rgba(255,255,255,0.9)'
-          // Grün: 300 ms voll, dann ausblenden
-          g.globalAlpha = strong
-            ? 0.95 * Math.min(1, Math.max(0, 1 - (flash.age - 300) / 600))
-            : a * (flash.kind === 'wrong' ? 0.85 : 0.5)
-          // oben eckig wie die Taste (außen 0 → innen 0), unten Tastenradius − Abstand
-          roundRect(g, ix, keyTop + kg.inset, iw, h - sink - kg.inset * 2, [0, 0, kg.inner, kg.inner])
-          g.fill()
-          g.globalAlpha = 1
-        }
-        if (v.heard.includes(m)) {
-          g.fillStyle = black ? C.ivory : C.ebony
-          g.globalAlpha = 0.5
-          g.beginPath()
-          g.arc(x + w / 2, keyTop + 12, 3.5, 0, Math.PI * 2)
-          g.fill()
-          g.globalAlpha = 1
-        }
-        // Namen: C immer zur Orientierung, alle anderen mit Schalter; immer mittig in der Einlage
-        if (!black && (dim ? m % 12 === 0 : v.showNames || m % 12 === 0 || hand || done)) {
-          g.font = `${hand || done ? 800 : 600} ${labelSize}px ${font}`
-          // Kontrast auf Elfenbein: C etwa 7:1, übrige etwa 4,6:1; gedimmte Tasten bewusst schwächer
-          g.fillStyle = done ? C.onHit : hand ? (hand === 'L' ? C.onL : C.onR) : dim ? '#a69a8a' : m % 12 === 0 ? '#4f4137' : '#6f6052'
-          g.fillText(m % 12 === 0 ? displayNoteLabel(m) : displayNoteName(m), ix + iw / 2, iy + ih / 2 + 1)
-        }
-      }
-      for (let m = l.lo; m <= l.hi; m++) if (!isBlack(m)) drawKey(m)
-      for (let m = l.lo; m <= l.hi; m++) if (isBlack(m) && m > l.lo && m < l.hi) drawKey(m)
+      drawKeys(g, {
+        l,
+        W,
+        keyTop,
+        keyH,
+        C,
+        showNames: v.showNames,
+        green,
+        softWrong: v.feel?.wrong === 'soft',
+        look: (m) => ({
+          press: v.press(m),
+          hand: handOf(m),
+          struck: v.struck.has(m),
+          // Abgehakt (Variante B): Getroffene Töne des Schritts bleiben grün, auch ohne Leuchthilfe
+          done: check && v.struck.has(m) && v.expected.has(m),
+          flash: flashOf(m),
+          heard: v.heard.includes(m),
+        }),
+      })
     }
     draw()
     return () => cancelAnimationFrame(raf)
@@ -800,20 +615,8 @@ export function PianoRoll({
     const lr = layoutRef.current
     if (!lr) return
     const rect = e.currentTarget.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
-    if (y < lr.keyTop) return
-    const { l, keyTop, keyH } = lr
-    // schwarze Tasten zuerst prüfen (liegen oben drauf)
-    if (y < keyTop + keyH * 0.62) {
-      for (let m = l.lo + 1; m < l.hi; m++) {
-        if (!isBlack(m)) continue
-        const r = keyRect(l, m)
-        if (x >= r.x && x <= r.x + r.w) return onKey(m)
-      }
-    }
-    const m = whiteAt(Math.floor(x / l.keyW + l.start))
-    if (m >= l.lo && m <= l.hi) return onKey(m)
+    const m = keyAt(lr.l, lr.keyTop, lr.keyH, e.clientX - rect.left, e.clientY - rect.top)
+    if (m !== undefined) return onKey(m)
   }
 
   return (
@@ -827,67 +630,17 @@ export function PianoRoll({
         onPointerCancel={(e) => (endDrag(e, false), release(e))}
         onPointerLeave={release}
       />
-      {keysLayout && <AccessibleKeys layout={keysLayout} expected={expected} onKey={onKey} />}
+      {keysLayout && (
+        <KeyButtons
+          l={keysLayout.l}
+          keyTop={keysLayout.keyTop}
+          keyH={keysLayout.keyH}
+          label={t.practice.keyboard}
+          home={expected[0] ?? keysLayout.l.whites.find((m) => m >= keysLayout.l.coreLo) ?? keysLayout.l.lo}
+          describe={(m) => (expected.includes(m) ? `${displayNoteLabel(m)}, ${t.practice.upNext}` : displayNoteLabel(m))}
+          onKey={onKey}
+        />
+      )}
     </div>
-  )
-}
-
-const keyParts = createParts(pianoKeys, { root: 'div', key: 'button' })
-
-/**
- * Unsichtbare Knöpfe exakt über den gezeichneten Tasten: Tastatur und Screenreader bedienen die
- * Klaviatur wie ein normales Bedienelement. Der Fokusring folgt der Tastenform (unten gerundet).
- */
-function AccessibleKeys({
-  layout,
-  expected,
-  onKey,
-}: {
-  layout: { l: Layout; keyTop: number; keyH: number }
-  expected: number[]
-  onKey: (midi: number) => (() => void) | void
-}) {
-  const { l, keyTop, keyH } = layout
-  const geoW = keyGeometry(l.keyW - 2, false)
-  const geoB = keyGeometry(l.keyW * 0.6, true)
-  const next = new Set(expected)
-  const keys: number[] = []
-  for (let m = l.lo; m <= l.hi; m++) if (!isBlack(m) || (m > l.lo && m < l.hi)) keys.push(m)
-  const home = expected[0] ?? l.whites.find((m) => m >= l.coreLo) ?? l.lo
-  return (
-    <keyParts.Root
-      className="keys-a11y"
-      style={{ top: keyTop, height: keyH }}
-      aria-label={t.practice.keyboard}
-      home={home}
-      // Enter oder Leertaste: ein kurzer Anschlag, kein Halten
-      onPlay={(m: number) => {
-        // Enter/Leertaste: ein Anschlag; losgelassen wird nach der Notenlänge, nicht nach 300 ms
-        const r = onKey(m)
-        if (r) window.setTimeout(r, 1800)
-      }}
-    >
-      {keys.map((m) => {
-        const { x, w, black } = keyRect(l, m)
-        const g = black ? geoB : geoW
-        return (
-          <keyParts.Key
-            key={m}
-            value={String(m)}
-            className={`key-a11y ${black ? 'key-a11y-black' : ''}`}
-            aria-label={next.has(m) ? `${displayNoteLabel(m)}, ${t.practice.upNext}` : displayNoteLabel(m)}
-            // Weiße Tasten: nur der sichtbare Bereich unter den schwarzen, damit der Fokusring
-            // die Taste so umrahmt, wie man sie sieht
-            style={{
-              left: black ? x : x + 1,
-              width: black ? w : w - 2,
-              top: black ? 0 : keyH * 0.62,
-              height: black ? keyH * 0.62 : keyH * 0.38,
-              borderRadius: `0 0 ${g.radius}px ${g.radius}px`,
-            }}
-          />
-        )
-      })}
-    </keyParts.Root>
   )
 }

@@ -1,0 +1,41 @@
+/* Klaviatur: gezeichnet im Canvas, darüber unsichtbare Knöpfe für Tastatur und Screenreader */
+.keyboard {
+  position: relative;
+}
+
+.keyboard-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Zugängliche Klaviatur (UI SDK): unsichtbare Knöpfe über den gezeichneten Tasten. Zeiger gehen
+   an den Canvas (sofortiger Ton), Tastatur und Screenreader an die Knöpfe. */
+.keys-a11y {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.key-a11y {
+  position: absolute;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.key-a11y-black {
+  z-index: 1;
+}
+
+.key-a11y:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
