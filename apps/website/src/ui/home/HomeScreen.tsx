@@ -10,6 +10,7 @@ import { AmbientPlayer } from './AmbientPlayer'
 import { Faq } from './Faq'
 import { SiteFooter } from './SiteFooter'
 import { LaunchSection } from './LaunchSection'
+import { AiPianoSection } from './AiPianoSection'
 
 // Klaviatur zum Ausprobieren: eigener Chunk, geladen erst kurz bevor die Section sichtbar wird
 const TryPiano = lazy(() => import('./TryPiano'))
@@ -17,7 +18,7 @@ const TryPiano = lazy(() => import('./TryPiano'))
 /**
  * Startseite auf Papier: das Bild füllt den ersten Bildschirm und zieht sich beim Scrollen zur
  * Karte zusammen (home.css, scroll-getrieben, ohne Unterstützung statisch). Darunter Methode,
- * Ausprobieren, Stücke als illustrierte Kacheln (zustandslos, ohne Fortschrittsraster), Bedarf,
+ * Ausprobieren, das Klavier für KI-Agenten, Stücke als illustrierte Kacheln (zustandslos, ohne Fortschrittsraster), Bedarf,
  * App-Warteliste, Fragen und Fuß.
  */
 const APP_URL = '/app/'
@@ -117,6 +118,8 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
             </WhenNear>
           </div>
         </section>
+
+        <AiPianoSection />
 
         <section id="songs" className="pb-section">
           <div className="pb-wide">

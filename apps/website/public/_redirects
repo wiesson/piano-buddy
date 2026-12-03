@@ -1,3 +1,7 @@
 # Alte Adressen der App (vor der Trennung von Website und App)
 /play/*     /app/play/:splat   301
 /calibrate  /app/calibrate     301
+
+# Kurzadresse für das Klavier der KI-Agenten (zum Weitersagen)
+/ai         /app/piano         302
+/ai/        /app/piano         302

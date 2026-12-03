@@ -1,0 +1,157 @@
+/* „Lass deine KI spielen“: links Text und Prompt, rechts ein geteiltes Stück als Karte wie die Vorschau auf X */
+.ai {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: clamp(28px, 5vw, 64px);
+  align-items: center;
+}
+.ai-intro .pb-h2 {
+  margin-top: 10px;
+}
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+.ai-status {
+  min-height: 1.4em;
+  margin-top: 12px;
+}
+.ai-prompt {
+  display: block;
+  width: 100%;
+  height: 9.5em;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+  box-shadow: inset 0 0 0 1px rgba(43, 36, 32, 0.1);
+}
+
+.ai-figure {
+  margin: 0;
+}
+.ai-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 24px 96px;
+  border-radius: calc(var(--card-radius) + 4px);
+  overflow: hidden;
+  background: #241a17;
+  color: #f3ebdd;
+  text-decoration: none;
+  box-shadow: 0 18px 40px rgba(43, 36, 32, 0.18);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s;
+}
+@media (hover: hover) {
+  .ai-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 24px 48px rgba(43, 36, 32, 0.24);
+  }
+}
+.ai-card:focus-visible {
+  outline: 3px solid #d3a04d;
+  outline-offset: 3px;
+}
+.ai-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #b9ab98;
+}
+.ai-card-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-card-brand::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #d3a04d;
+}
+.ai-card-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #2f231f;
+  color: #f3ebdd;
+}
+.ai-card-title {
+  margin-top: 18px;
+  font-family: var(--serif);
+  font-size: clamp(40px, 5vw, 56px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.ai-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: #b9ab98;
+}
+.ai-card-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #d3a04d;
+}
+/* Oktaven wie auf dem Vorschaubild: Filzstreifen, weiße Tasten, schwarze darüber */
+.ai-card-keys {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  border-top: 4px solid #8e2f2b;
+  background:
+    linear-gradient(
+        90deg,
+        transparent 0 19px,
+        #1a1210 19px 33px,
+        transparent 33px 45px,
+        #1a1210 45px 59px,
+        transparent 59px 97px,
+        #1a1210 97px 111px,
+        transparent 111px 123px,
+        #1a1210 123px 137px,
+        transparent 137px 149px,
+        #1a1210 149px 163px,
+        transparent 163px
+      )
+      0 0 / 182px 58% repeat-x,
+    repeating-linear-gradient(90deg, transparent 0 25px, #120c0a 25px 26px),
+    #f3ebdd;
+}
+.ai-caption {
+  margin-top: 12px;
+  text-align: center;
+}
+
+@media (max-width: 800px) {
+  .ai {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-card {
+    transition: none;
+  }
+}
