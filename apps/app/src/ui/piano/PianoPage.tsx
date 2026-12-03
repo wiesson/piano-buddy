@@ -3,9 +3,12 @@ import { Link } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { registerTools } from '@ui-sdk/react/agent'
 import { createParts } from '@ui-sdk/react/primitive'
-import { audioContext, getPiano, holdNote, playNote, stopAll } from '@piano/core/audio/audio'
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import { Toggle } from '@ui-sdk/react/toggle'
+import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voice } from '@piano/core/audio/audio'
 import { t } from '@piano/core/i18n'
 import { isBlack } from '@piano/core/music/notes'
+import { decodePiece, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { AppBar } from '@piano/ui/shared/AppBar'
 import { BackIcon } from '@piano/ui/shared/icons'
@@ -13,6 +16,7 @@ import { usePrefersLight } from '@piano/ui/shared/usePrefersLight'
 import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
+import { findPiece, loadLibrary, saveLibrary, titleKey, upsertPiece, type LibraryPiece } from './pieces'
 import '../../styles/piano.css'
 
 const pianoParts = createParts(agentPiano, { root: 'div', key: 'button' })
@@ -23,6 +27,18 @@ type KeyLayout = {
   whites: number[]
   blacks: { midi: number; leftPct: number; widthPct: number }[]
 }
+
+const VOICE_KEY = 'piano.voice'
+const LAST_KEY = 'piano.last'
+const LOOP_KEY = 'piano.loop'
+const LEAD_SEC = 0.12
+const VOICES: { value: Voice; label: string }[] = [
+  { value: 'grand', label: 'Flügel' },
+  { value: 'stage', label: 'Bühne' },
+  { value: 'deep', label: 'Wumms' },
+]
+
+type Clock = { startMs: number; spb: number; total: number }
 
 function buildLayout(): KeyLayout {
   const whites: number[] = []
@@ -54,23 +70,85 @@ function hasWebMCP(): boolean {
   return typeof doc.modelContext?.registerTool === 'function'
 }
 
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStored(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // privater Modus: gilt bis zum Neuladen
+  }
+}
+
+function initialVoice(): Voice {
+  const stored = readStored(VOICE_KEY)
+  return stored === 'grand' || stored === 'stage' ? stored : 'deep'
+}
+
+function isTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+
+function shareUrl(code: string): string {
+  return `${window.location.origin}${window.location.pathname}#s=${code}`
+}
+
+function totalBeats(piece: NormalizedPiece): number {
+  return piece.notes.reduce((max, n) => Math.max(max, n.beat + n.dur), 0)
+}
+
+function lengthLabel(piece: NormalizedPiece): string {
+  const beats = totalBeats(piece)
+  const sec = Math.round((beats * 60) / piece.bpm)
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
+
 export function PianoPage() {
   const paper = usePrefersLight()
   useThemeColor(paper ? '#f6eedf' : '#241a17')
 
   const [playing, setPlaying] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [loop, setLoopState] = useState(() => readStored(LOOP_KEY) === '1')
   const [title, setTitle] = useState('')
   const [bpm, setBpm] = useState(90)
   const [lastPlayed, setLastPlayed] = useState('')
   const [audioState, setAudioState] = useState<'idle' | 'suspended' | 'running'>('idle')
   const [active, setActive] = useState<Map<number, ActiveHand>>(() => new Map())
   const [progress, setProgress] = useState(0)
+  const [library, setLibrary] = useState<LibraryPiece[]>(() => (typeof window === 'undefined' ? [] : loadLibrary()))
+  const [links, setLinks] = useState<Map<string, { savedAt: number; url: string }>>(() => new Map())
+  const [lastTitle, setLastTitle] = useState<string | null>(() => readStored(LAST_KEY))
+  const [voice, setVoiceState] = useState<Voice>(initialVoice)
+  const [notice, setNotice] = useState('')
+  const [highlight, setHighlight] = useState<string | null>(null)
+  const [shownLink, setShownLink] = useState<{ id: string; url: string } | null>(null)
 
   const timersRef = useRef<number[]>([])
   const rafRef = useRef(0)
   const runIdRef = useRef(0)
   const countsRef = useRef<Map<number, { count: number; hand: ActiveHand }>>(new Map())
   const heldRef = useRef<Map<number, () => void>>(new Map())
+  const libraryRef = useRef(library)
+  const linksRef = useRef(links)
+  const noticeTimerRef = useRef(0)
+  const currentRef = useRef<NormalizedPiece | null>(null)
+  const clockRef = useRef<Clock | null>(null)
+  const pausedAtRef = useRef<number | null>(null)
+  const playingRef = useRef(false)
+  const loopRef = useRef(loop)
+  const voiceRef = useRef(voice)
+  const lastTitleRef = useRef<string | null>(lastTitle)
+  libraryRef.current = library
+  linksRef.current = links
+  loopRef.current = loop
 
   const syncAudioState = useCallback(() => {
     const ctx = audioContext()
@@ -85,17 +163,94 @@ export function PianoPage() {
     }
   }, [syncAudioState])
 
+  const flash = useCallback((text: string) => {
+    setNotice(text)
+    window.clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = window.setTimeout(() => setNotice(''), 2600)
+  }, [])
+
   useEffect(() => {
-    const piano = getPiano()
+    voiceRef.current = voice
+    setVoice(voice)
+    writeStored(VOICE_KEY, voice)
+    void getPiano().load.catch(() => {})
+  }, [voice])
+
+  useEffect(() => writeStored(LOOP_KEY, loop ? '1' : '0'), [loop])
+
+  useEffect(() => () => setVoice('grand'), [])
+
+  useEffect(() => {
     const ctx = audioContext()
     const update = () => setAudioState(ctx.state === 'running' ? 'running' : 'suspended')
     update()
     ctx.addEventListener('statechange', update)
-    void piano.load.catch(() => {})
     return () => {
       ctx.removeEventListener('statechange', update)
     }
   }, [])
+
+  // Browser geben Ton erst nach einer Geste frei: der erste Tipp irgendwo auf der Seite reicht.
+  useEffect(() => {
+    if (audioState === 'running') return
+    const unlock = () => enableAudio()
+    window.addEventListener('pointerdown', unlock, { capture: true })
+    window.addEventListener('keydown', unlock, { capture: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true })
+      window.removeEventListener('keydown', unlock, { capture: true })
+    }
+  }, [audioState, enableAudio])
+
+  // Kurze Links rechnen im Hintergrund; bis dahin (und für einen veralteten Stand) gilt der rohe Link.
+  useEffect(() => {
+    saveLibrary(library)
+    let cancelled = false
+    const stale = library.filter((p) => linksRef.current.get(p.id)?.savedAt !== p.savedAt)
+    void Promise.allSettled(
+      stale.map(async (p) => [p.id, { savedAt: p.savedAt, url: shareUrl(await encodePiece(p)) }] as const),
+    ).then((results) => {
+      if (cancelled) return
+      setLinks((prev) => {
+        const next = new Map<string, { savedAt: number; url: string }>()
+        for (const p of library) {
+          const kept = prev.get(p.id)
+          if (kept?.savedAt === p.savedAt) next.set(p.id, kept)
+        }
+        for (const r of results) if (r.status === 'fulfilled') next.set(r.value[0], r.value[1])
+        return next
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [library])
+
+  // Geteilter Link: #s=… wird ein Stück der eigenen Liste, der Anker verschwindet wieder.
+  useEffect(() => {
+    const open = () => {
+      const match = /^#s=([A-Za-z0-9_-]+)$/.exec(window.location.hash)
+      if (!match) return
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+      decodePiece(match[1]).then(
+        (piece) => {
+          const { pieces } = upsertPiece(libraryRef.current, piece)
+          libraryRef.current = pieces
+          setLibrary(pieces)
+          setHighlight(titleKey(piece.title))
+          setTitle(piece.title)
+          setBpm(piece.bpm)
+          lastTitleRef.current = piece.title
+          setLastTitle(piece.title)
+          setLastPlayed(`Geteilt · ${lengthLabel(piece)} · zum Hören auf Abspielen tippen`)
+        },
+        (err: unknown) => flash(err instanceof Error ? err.message : 'Link ließ sich nicht öffnen'),
+      )
+    }
+    open()
+    window.addEventListener('hashchange', open)
+    return () => window.removeEventListener('hashchange', open)
+  }, [flash])
 
   // Register WebMCP tools and expose window.pianoAgent only while /app/piano is mounted.
   useEffect(() => {
@@ -140,7 +295,7 @@ export function PianoPage() {
     })
   }, [])
 
-  const stop = useCallback(() => {
+  const halt = useCallback(() => {
     runIdRef.current += 1
     clearTimers()
     stopAll()
@@ -148,9 +303,17 @@ export function PianoPage() {
     heldRef.current.clear()
     countsRef.current.clear()
     setActive(new Map())
-    setPlaying(false)
-    setProgress(0)
   }, [clearTimers])
+
+  const stop = useCallback(() => {
+    halt()
+    clockRef.current = null
+    pausedAtRef.current = null
+    playingRef.current = false
+    setPlaying(false)
+    setPaused(false)
+    setProgress(0)
+  }, [halt])
 
   useEffect(() => () => stop(), [stop])
 
@@ -185,58 +348,225 @@ export function PianoPage() {
     [flashKey, syncAudioState],
   )
 
-  const handlePlayPiece = useCallback(
-    (piece: NormalizedPiece) => {
-      stop()
-      const runId = ++runIdRef.current
-      const ctx = syncAudioState()
-      setPlaying(true)
-      setTitle(piece.title)
-      setBpm(piece.bpm)
-      setLastPlayed(`${piece.title} · ${piece.notes.length} notes · ${piece.bpm} BPM`)
+  const currentBeat = useCallback(() => {
+    const clock = clockRef.current
+    if (!clock) return pausedAtRef.current ?? 0
+    const beat = (performance.now() - clock.startMs) / 1000 / clock.spb
+    return Math.max(0, Math.min(clock.total, beat))
+  }, [])
 
-      const schedule = () => {
-        if (runIdRef.current !== runId) return
-        const spb = 60 / piece.bpm
-        const leadSec = 0.16
-        const t0 = ctx.currentTime + leadSec
-        const startMs = performance.now() + leadSec * 1000
-        let totalBeats = 0
+  /**
+   * Plant das Stück ab `fromBeat` auf der Audio-Uhr. Eine Note, die schon klingt, setzt mit ihrem
+   * Rest ein, damit ein Klangwechsel oder Weiter keinen Bass verschluckt. `at` setzt den Startpunkt
+   * auf der Audio-Uhr, damit die Schleife ohne Lücke anschließt.
+   */
+  const scheduleFrom = useCallback(
+    (piece: NormalizedPiece, fromBeat: number, runId: number, at?: number) => {
+      if (runIdRef.current !== runId) return
+      const ctx = audioContext()
+      const spb = 60 / piece.bpm
+      const total = totalBeats(piece)
+      const t0 = Math.max(at ?? 0, ctx.currentTime + 0.02, at === undefined ? ctx.currentTime + LEAD_SEC : 0)
+      const startMs = performance.now() + (t0 - ctx.currentTime) * 1000 - fromBeat * spb * 1000
+      clockRef.current = { startMs, spb, total }
 
-        for (const n of piece.notes) {
-          const endBeat = n.beat + n.dur
-          if (endBeat > totalBeats) totalBeats = endBeat
-          const audioDur = Math.max(0.12, n.dur * spb * 0.94)
-          playNote(n.midi, audioDur, t0 + n.beat * spb, n.velocity)
-
-          const hand: ActiveHand = n.hand ?? 'R'
-          const onDelay = Math.max(0, leadSec * 1000 + n.beat * spb * 1000)
-          const visDur = Math.max(120, n.dur * spb * 920)
-          timersRef.current.push(window.setTimeout(() => flashKey(n.midi, visDur, hand), onDelay))
-        }
-
-        const totalMs = Math.max(300, totalBeats * spb * 1000 + leadSec * 1000)
-        const tick = () => {
-          if (runIdRef.current !== runId) return
-          const elapsed = performance.now() - startMs
-          setProgress(Math.max(0, Math.min(1, elapsed / (totalBeats * spb * 1000 || 1))))
-          if (elapsed < totalBeats * spb * 1000) rafRef.current = requestAnimationFrame(tick)
-        }
-        rafRef.current = requestAnimationFrame(tick)
-
-        timersRef.current.push(
-          window.setTimeout(() => {
-            if (runIdRef.current !== runId) return
-            setPlaying(false)
-            setProgress(0)
-          }, totalMs + 220),
-        )
+      for (const n of piece.notes) {
+        const end = n.beat + n.dur
+        if (end <= fromBeat + 0.01) continue
+        const begin = Math.max(n.beat, fromBeat)
+        const rest = end - begin
+        if (n.beat < fromBeat && rest < 0.25) continue
+        const offset = (begin - fromBeat) * spb
+        playNote(n.midi, Math.max(0.12, rest * spb * 0.94), t0 + offset, n.velocity)
+        const delay = (t0 - ctx.currentTime + offset) * 1000
+        const visDur = Math.max(120, rest * spb * 920)
+        const hand: ActiveHand = n.hand ?? 'R'
+        timersRef.current.push(window.setTimeout(() => flashKey(n.midi, visDur, hand), Math.max(0, delay)))
       }
 
-      void getPiano().load.then(schedule, schedule)
+      const tick = () => {
+        if (runIdRef.current !== runId || !clockRef.current) return
+        const c = clockRef.current
+        setProgress(Math.max(0, Math.min(1, (performance.now() - c.startMs) / (c.total * c.spb * 1000 || 1))))
+        rafRef.current = requestAnimationFrame(tick)
+      }
+      if (rafRef.current) cancelAnimationFrame(rafRef.current)
+      rafRef.current = requestAnimationFrame(tick)
+
+      const endAt = t0 + (total - fromBeat) * spb
+      const untilEndMs = (endAt - ctx.currentTime) * 1000
+      timersRef.current.push(
+        window.setTimeout(() => {
+          if (runIdRef.current !== runId) return
+          if (loopRef.current) {
+            scheduleFrom(piece, 0, runId, endAt)
+            return
+          }
+          window.setTimeout(() => {
+            if (runIdRef.current !== runId) return
+            if (rafRef.current) cancelAnimationFrame(rafRef.current)
+            clockRef.current = null
+            playingRef.current = false
+            setPlaying(false)
+            setProgress(0)
+          }, 400)
+        }, Math.max(0, untilEndMs - 350)),
+      )
     },
-    [flashKey, stop, syncAudioState],
+    [flashKey],
   )
+
+  const startAt = useCallback(
+    (piece: NormalizedPiece, fromBeat: number) => {
+      const runId = ++runIdRef.current
+      syncAudioState()
+      currentRef.current = piece
+      pausedAtRef.current = null
+      playingRef.current = true
+      setPlaying(true)
+      setPaused(false)
+      const go = () => scheduleFrom(piece, fromBeat, runId)
+      void getPiano().load.then(go, go)
+    },
+    [scheduleFrom, syncAudioState],
+  )
+
+  const savePiece = useCallback((piece: NormalizedPiece) => {
+    const { pieces } = upsertPiece(libraryRef.current, piece)
+    libraryRef.current = pieces
+    lastTitleRef.current = piece.title
+    setLibrary(pieces)
+  }, [])
+
+  const handlePlayPiece = useCallback(
+    (piece: NormalizedPiece, save = false) => {
+      stop()
+      if (save) savePiece(piece)
+      setTitle(piece.title)
+      setBpm(piece.bpm)
+      setHighlight(titleKey(piece.title))
+      lastTitleRef.current = piece.title
+      setLastTitle(piece.title)
+      writeStored(LAST_KEY, piece.title)
+      setLastPlayed(`${piece.title} · ${piece.notes.length} notes · ${piece.bpm} BPM`)
+      startAt(piece, 0)
+    },
+    [savePiece, startAt, stop],
+  )
+
+  const pause = useCallback(() => {
+    if (!playingRef.current || !currentRef.current) return false
+    const beat = currentBeat()
+    halt()
+    if (rafRef.current) cancelAnimationFrame(rafRef.current)
+    clockRef.current = null
+    pausedAtRef.current = beat
+    playingRef.current = false
+    setPlaying(false)
+    setPaused(true)
+    return true
+  }, [currentBeat, halt])
+
+  const resume = useCallback(() => {
+    const piece = currentRef.current
+    const from = pausedAtRef.current
+    if (!piece || from === null) return false
+    startAt(piece, from)
+    return true
+  }, [startAt])
+
+  const changeVoice = useCallback(
+    (next: Voice) => {
+      if (next === voiceRef.current) return
+      const piece = currentRef.current
+      const wasPlaying = playingRef.current && piece
+      const beat = currentBeat()
+      if (wasPlaying) halt()
+      voiceRef.current = next
+      setVoice(next)
+      setVoiceState(next)
+      if (wasPlaying) startAt(piece, beat)
+    },
+    [currentBeat, halt, startAt],
+  )
+
+  const setLoop = useCallback((on: boolean) => {
+    loopRef.current = on
+    setLoopState(on)
+  }, [])
+
+  // Leertaste: Pause und Weiter wie bei einem Player, außer beim Tippen oder auf einer Taste.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      if (isTextField(e.target)) return
+      if (e.target instanceof HTMLElement && e.target.closest('.ap-keys')) return
+      if (!playingRef.current && pausedAtRef.current === null) return
+      e.preventDefault()
+      if (playingRef.current) pause()
+      else resume()
+    }
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
+  }, [pause, resume])
+
+  const findInLibrary = useCallback((name: string) => findPiece(libraryRef.current, name), [])
+
+  const deletePiece = useCallback(
+    (name: string) => {
+      const piece = findPiece(libraryRef.current, name)
+      if (!piece) return false
+      const pieces = libraryRef.current.filter((p) => p.id !== piece.id)
+      libraryRef.current = pieces
+      setLibrary(pieces)
+      flash(`„${piece.title}“ gelöscht`)
+      return true
+    },
+    [flash],
+  )
+
+  const linkFor = useCallback((name: string | undefined) => {
+    const target = name ?? lastTitleRef.current ?? currentRef.current?.title
+    const piece = target ? findPiece(libraryRef.current, target) : undefined
+    if (!piece) return undefined
+    const cached = linksRef.current.get(piece.id)
+    return cached?.savedAt === piece.savedAt ? cached.url : shareUrl(encodePieceRaw(piece))
+  }, [])
+
+  const sharePiece = useCallback(
+    async (piece: LibraryPiece) => {
+      const cached = linksRef.current.get(piece.id)
+      const url = cached?.savedAt === piece.savedAt ? cached.url : shareUrl(await encodePiece(piece))
+      const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> }
+      if (nav.share && window.matchMedia('(pointer: coarse)').matches) {
+        try {
+          await nav.share({ title: piece.title, text: `${piece.title} auf Piano Buddy`, url })
+          return
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') return
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url)
+        setShownLink(null)
+        flash(`Link zu „${piece.title}“ kopiert`)
+      } catch {
+        setShownLink({ id: piece.id, url })
+      }
+    },
+    [flash],
+  )
+
+  const replay = useCallback(() => {
+    const piece = (lastTitle && findPiece(libraryRef.current, lastTitle)) || libraryRef.current[0]
+    if (piece) handlePlayPiece(piece)
+  }, [handlePlayPiece, lastTitle])
+
+  const primary = playing
+    ? { label: 'Pause', run: pause, disabled: false }
+    : paused
+      ? { label: 'Weiter', run: resume, disabled: false }
+      : { label: 'Nochmal', run: replay, disabled: library.length === 0 }
 
   const pressPointer = useCallback(
     (midi: number) => {
@@ -266,6 +596,8 @@ export function PianoPage() {
     [active],
   )
 
+  const libraryLabel = useMemo(() => library.map((p) => p.title).join(' · '), [library])
+
   const webmcp = hasWebMCP()
 
   return (
@@ -286,23 +618,106 @@ export function PianoPage() {
           </span>
           <h2 className="piano-title">{title || 'Bereit für ein Stück'}</h2>
           <p className="piano-meta">
-            {playing ? `${bpm} BPM` : lastPlayed || `${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)}`}
+            {playing ? `${bpm} BPM${loop ? ' · endlos' : ''}` : paused ? 'Pausiert · Leertaste zum Weiterspielen' : lastPlayed || `${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)}`}
             {activeLabels ? ` · ${activeLabels}` : ''}
           </p>
           <div className="piano-progress" aria-hidden="true">
-            <span className="piano-progress-fill" style={{ transform: `scaleX(${playing ? progress : 0})` }} />
+            <span className="piano-progress-fill" style={{ transform: `scaleX(${playing || paused ? progress : 0})` }} />
           </div>
           <div className="piano-controls">
-            {audioState !== 'running' && (
-              <Button className="piano-btn" aria-label="Ton einschalten" onClick={enableAudio}>
-                Ton einschalten
-              </Button>
-            )}
-            <Button className="piano-btn" aria-label="Stop" disabled={!playing} onClick={stop}>
+            <Button
+              className="piano-btn piano-btn-primary"
+              aria-label={primary.label}
+              disabled={primary.disabled}
+              onClick={() => void primary.run()}
+            >
+              {primary.label}
+            </Button>
+            <Button className="piano-btn" aria-label="Stop" disabled={!playing && !paused} onClick={stop}>
               Stop
             </Button>
+            <Toggle className="piano-btn piano-loop" aria-label="Endlos" pressed={loop} onPressedChange={setLoop}>
+              Endlos
+            </Toggle>
+            <SegmentedControl
+              className="piano-voice"
+              aria-label="Klang"
+              value={voice}
+              onValueChange={(v) => v && changeVoice(v as Voice)}
+            >
+              <SegmentedControlIndicator className="piano-voice-indicator" />
+              {VOICES.map((v) => (
+                <SegmentedControlItem key={v.value} value={v.value} className="piano-voice-item">
+                  {v.label}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
           </div>
+          {audioState !== 'running' && (
+            <button type="button" className="piano-unlock" onClick={enableAudio}>
+              Ton ist aus · einmal tippen
+            </button>
+          )}
+          <p className="piano-notice" role="status">
+            {notice}
+          </p>
         </div>
+
+        {library.length > 0 && (
+          <section className="piano-library" aria-labelledby="piano-library-title">
+            <h3 id="piano-library-title" className="piano-library-title">
+              Stücke
+            </h3>
+            <ul className="piano-library-list">
+              {library.map((piece) => {
+                const isCurrent = highlight === titleKey(piece.title)
+                return (
+                  <li key={piece.id} className={`piano-piece${isCurrent ? ' is-current' : ''}`}>
+                    <div className="piano-piece-text">
+                      <span className="piano-piece-title">{piece.title}</span>
+                      <span className="piano-piece-meta">
+                        {lengthLabel(piece)} · {piece.bpm} BPM · {piece.notes.length} Noten
+                      </span>
+                    </div>
+                    <div className="piano-piece-actions">
+                      <Button
+                        className="piano-btn piano-btn-sm"
+                        aria-label={`Abspielen ${piece.title}`}
+                        onClick={() => handlePlayPiece(piece)}
+                      >
+                        Abspielen
+                      </Button>
+                      <Button
+                        className="piano-btn piano-btn-sm"
+                        aria-label={`Teilen ${piece.title}`}
+                        onClick={() => void sharePiece(piece)}
+                      >
+                        Teilen
+                      </Button>
+                      <Button
+                        className="piano-btn piano-btn-sm piano-btn-quiet"
+                        aria-label={`Löschen ${piece.title}`}
+                        onClick={() => deletePiece(piece.title)}
+                      >
+                        Löschen
+                      </Button>
+                    </div>
+                    {shownLink?.id === piece.id && (
+                      <input
+                        className="piano-link"
+                        readOnly
+                        value={shownLink.url}
+                        aria-label={`Link zu ${piece.title}`}
+                        autoFocus
+                        onFocus={(e) => e.currentTarget.select()}
+                      />
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
       </main>
 
       <section className="piano-dock">
@@ -312,14 +727,24 @@ export function PianoPage() {
           aria-label="Piano"
           range={`${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)} (${PIANO_LO}–${PIANO_HI})`}
           playing={playing}
+          paused={paused}
+          loop={loop}
           title={title}
           bpm={bpm}
           activeNotes={activeLabels}
           lastPlayed={lastPlayed}
           audioState={audioState}
+          library={libraryLabel}
           onPlayNote={handlePlayNote}
           onPlayChord={handlePlayChord}
           onPlayPiece={handlePlayPiece}
+          onFindPiece={findInLibrary}
+          onSavePiece={savePiece}
+          onDeletePiece={deletePiece}
+          onShareLink={linkFor}
+          onPause={pause}
+          onResume={resume}
+          onLoop={setLoop}
           onStop={stop}
         >
           <div className="ap-whites">
