@@ -127,6 +127,13 @@ export function HitsPage({ month: asked }: { month?: string }) {
   // Aus der Stückliste (#hit-<id>): Eintrag zeigen, sobald die Liste da ist
   const [target] = useState(() => /^#hit-([a-z2-9]{6})$/.exec(window.location.hash)?.[1])
   const loaded = board !== undefined
+  // Antwortet Convex nicht, steht da nicht ewig „Lädt …“
+  const [stalled, setStalled] = useState(false)
+  useEffect(() => {
+    if (loaded) return
+    const timer = window.setTimeout(() => setStalled(true), 8000)
+    return () => window.clearTimeout(timer)
+  }, [loaded])
   useEffect(() => {
     if (loaded && target) document.getElementById(`hit-${target}`)?.scrollIntoView({ block: 'center' })
   }, [loaded, target])
@@ -199,7 +206,7 @@ export function HitsPage({ month: asked }: { month?: string }) {
 
           <TabsPanel className="hits-panel" value="month">
             {board === undefined ? (
-              <p className="hits-empty">{t.hits.loading}</p>
+              <p className="hits-empty">{stalled ? t.hits.offline : t.hits.loading}</p>
             ) : board.length === 0 ? (
               <p className="hits-empty">{open ? t.hits.empty : t.hits.emptyArchive}</p>
             ) : (
@@ -224,7 +231,7 @@ export function HitsPage({ month: asked }: { month?: string }) {
 
           <TabsPanel className="hits-panel" value="models">
             {models === undefined ? (
-              <p className="hits-empty">{t.hits.loading}</p>
+              <p className="hits-empty">{stalled ? t.hits.offline : t.hits.loading}</p>
             ) : models.length === 0 ? (
               <p className="hits-empty">{open ? t.hits.empty : t.hits.emptyArchive}</p>
             ) : (

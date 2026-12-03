@@ -10,7 +10,7 @@ import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voi
 import { t } from '@piano/core/i18n'
 import { ShareError, cleanField, decodePiece, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
-import { monthKey } from '@piano/core/music/hits'
+import { agentEntry, monthKey } from '@piano/core/music/hits'
 import { AppBar } from '@piano/ui/shared/AppBar'
 import { toast } from '@piano/ui/shared/Toaster'
 import { BackIcon, MoreIcon, RestartIcon } from '@piano/ui/shared/icons'
@@ -25,7 +25,7 @@ import { Keyboard } from '../shared/keyboard/Keyboard'
 import type { KeyHand } from '../shared/keyboard/keyboardCanvas'
 import { HitsBadge } from '../hits/HitsBadge'
 import { HitsMark } from '../hits/HitsMark'
-import { cachedShort, failureText, hitsAvailable, shareShort, submitCode } from '../hits/hitsApi'
+import { cachedShort, failureText, hitsAvailable, readJoin, shareShort, submitCode } from '../hits/hitsApi'
 import '../../styles/piano.css'
 
 const pianoParts = createParts(agentPiano, { root: 'div' })
@@ -606,14 +606,13 @@ export function PianoPage() {
     [updatePiece],
   )
 
-  /** Song des Monats: reicht ein eigenes Stück mit dem eigenen Handle ein; gibt den Satz für Agenten zurück. */
+  /** Song des Monats für Agenten: reicht ein eigenes Stück ein, mit Handle nur, wenn der Agent einen nennt; gibt den Satz zurück. */
   const submitToHits = useCallback(
-    async (piece: LibraryPiece): Promise<{ ok: boolean; message: string }> => {
+    async (piece: LibraryPiece, handle: string | undefined): Promise<{ ok: boolean; message: string }> => {
       if (!isOwnPiece(piece)) {
         toast(t.hits.imported, { type: 'error' })
         return { ok: false, message: `Not submitted: "${piece.title}" is built in or came from someone else’s link. Only your own pieces can be submitted.` }
       }
-      const handle = handleOf(piece, ownHandleRef.current)
       const r = await submitCode(encodePieceRaw({ ...piece, handle }))
       if (!r.ok) {
         toast(failureText(r.reason), { type: 'error' })
@@ -634,13 +633,22 @@ export function PianoPage() {
   )
 
   const submitForAgent = useCallback(
-    (name: string | undefined, model: string | undefined) => {
+    (name: string | undefined, model: string | undefined, xHandle: unknown) => {
+      // Der Schalter im Teilen-Dialog gilt auch hier; den gespeicherten Handle der Person nimmt ein Agent nie mit
+      const allowed = agentEntry(readJoin(), xHandle)
+      if (!allowed.ok) {
+        throw new Error(
+          allowed.reason === 'off'
+            ? 'Not submitted: the person switched Song of the Month off in the Share dialog. Only they can switch it on.'
+            : 'xHandle must be an X handle like @wiesson or x.com/wiesson. Leave it out if there is none.',
+        )
+      }
       const target = name ?? lastTitleRef.current ?? currentRef.current?.title
       let piece = target ? findPiece(libraryRef.current, target) : undefined
       if (!piece) return undefined
       if (model && model !== piece.model) piece = updatePiece(piece.id, { model }) ?? piece
       setSubmission(`Submitting "${piece.title}" …`)
-      void submitToHits(piece).then((r) => setSubmission(r.message))
+      void submitToHits(piece, allowed.handle).then((r) => setSubmission(r.message))
       return `Submitting "${piece.title}" for Song of the Month. Read the result from the snapshot field "submission" in a moment.`
     },
     [submitToHits, updatePiece],
@@ -657,7 +665,9 @@ export function PianoPage() {
       const current = libraryRef.current.find((p) => p.id === piece.id)
       if (!current) return
       const model = fields.model === undefined ? undefined : cleanField(fields.model)
-      const handle = fields.handle === undefined ? undefined : parseHandle(fields.handle)
+      // Ein halb getippter oder falscher Handle löscht den gespeicherten nicht; nur ein leeres Feld tut das
+      const typed = fields.handle === undefined ? undefined : parseHandle(fields.handle)
+      const handle = typed === '' && fields.handle?.trim() !== '' ? undefined : typed
       const changes: { model?: string; handle?: string } = {}
       if (model !== undefined && model !== (current.model ?? '')) changes.model = model
       if (current.imported && handle !== undefined && handle !== (current.handle ?? '')) changes.handle = handle
@@ -673,10 +683,12 @@ export function PianoPage() {
   )
 
   // Teilen eines eigenen Stücks stellt es in den Song des Monats; der Dialog hat die Felder schon gespeichert.
-  const enterShared = useCallback(async (piece: LibraryPiece): Promise<EntryState | undefined> => {
+  const enterShared = useCallback(async (piece: LibraryPiece, fields: ShareFields): Promise<EntryState | undefined> => {
     const current = libraryRef.current.find((p) => p.id === piece.id)
     if (!current || !isOwnPiece(current)) return undefined
-    const r = await submitCode(encodePieceRaw({ ...current, handle: handleOf(current, ownHandleRef.current) }))
+    // Derselbe Handle wie im Link, den der Dialog gerade zeigt
+    const handle = fields.handle === undefined ? handleOf(current, ownHandleRef.current) : parseHandle(fields.handle) || undefined
+    const r = await submitCode(encodePieceRaw({ ...current, handle }))
     if (r.ok) return 'entered'
     // Am Tageslimit ist das Stück trotzdem geteilt; nur der Eintrag fehlt. Der Dialog sagt es leise.
     if (r.reason === 'rate' || r.reason === 'duplicate') return r.reason

@@ -724,6 +724,7 @@ export const de = {
     rate: 'Gerade zu viele Versuche, bitte später nochmal',
     hiddenPiece: 'Dieses Stück lässt sich nicht einreichen',
     offline: 'Gerade nicht erreichbar, bitte später nochmal',
+    ownVote: 'Dein eigenes Stück: Die +1 sind für die anderen',
     voteClosed: 'Dieser Monat ist schon abgeschlossen',
     stored: 'Geteilte Stücke speichern wir.',
     notFound: 'Diesen Link gibt es nicht (mehr).',

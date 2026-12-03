@@ -186,4 +186,38 @@ describe('Song des Monats', () => {
     expect(await t.query(api.hits.board, { month: '2026-12' })).toMatchObject([{ title: 'Leuchtreklame', model: 'Claude', handle: 'wiesson' }])
     expect(await t.mutation(internal.hits.seedEntry, { code, model: 'Claude' })).toMatchObject({ result: 'already' })
   })
+
+  it('lässt niemanden einen eingetragenen Eintrag von Arne übernehmen', async () => {
+    const t = setup()
+    const { internal } = await import('./_generated/api')
+    await t.mutation(internal.hits.seedEntry, { code: encodePieceRaw(tune('Leuchtreklame')), model: 'Claude', handle: 'wiesson' })
+    const takeover = await prep(tune('Übernommen', 0, { model: 'Fake', handle: 'fremd' }))
+    // Der alte Seed-Schlüssel ist öffentlich berechenbar; er darf nichts mehr bewirken
+    for (const device of [await sha256('hits:seed'), await sha256('seed')]) {
+      const r = await t.mutation(api.hits.submit, { secret: SECRET, device, ip: await id('ip-x'), piece: takeover })
+      expect(r).toMatchObject({ ok: false, reason: 'duplicate' })
+    }
+    await expect(t.mutation(api.hits.submit, { secret: SECRET, device: 'seed', ip: await id('ip-x'), piece: takeover })).rejects.toThrow()
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toMatchObject([{ title: 'Leuchtreklame', model: 'Claude', handle: 'wiesson' }])
+  })
+
+  it('zählt je Eintrag höchstens drei +1 aus einem Netz, egal wie viele Geräteschlüssel', async () => {
+    const t = setup()
+    await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Beliebt')) })
+    const [entry] = await t.query(api.hits.board, { month: '2026-12' })
+    const results = []
+    for (let i = 0; i < 5; i++) results.push(await t.mutation(api.hits.vote, { ...(await gate(`fake-${i}`, 'ip-same')), entry: entry.entry }))
+    expect(results.filter((r) => r.ok)).toHaveLength(3)
+    expect(results.at(-1)).toEqual({ ok: false, reason: 'rate' })
+    expect(await t.mutation(api.hits.vote, { ...(await gate('elsewhere', 'ip-other')), entry: entry.entry })).toMatchObject({ ok: true, votes: 4 })
+  })
+
+  it('nimmt kein +1 fürs eigene Stück', async () => {
+    const t = setup()
+    const author = await gate('a')
+    await t.mutation(api.hits.submit, { ...author, piece: await prep(tune('Meins')) })
+    const [entry] = await t.query(api.hits.board, { month: '2026-12' })
+    expect(await t.mutation(api.hits.vote, { ...author, entry: entry.entry })).toEqual({ ok: false, reason: 'own' })
+    expect((await t.query(api.hits.board, { month: '2026-12' }))[0].votes).toBe(0)
+  })
 })

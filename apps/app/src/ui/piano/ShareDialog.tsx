@@ -7,7 +7,7 @@ import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { t } from '@piano/core/i18n'
 import { FIELD_CHARS, cleanField, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { CloseIcon } from '@piano/ui/shared/icons'
-import { hitsAvailable, shareShort } from '../hits/hitsApi'
+import { hitsAvailable, readJoin, shareShort, writeJoin } from '../hits/hitsApi'
 import { CheckIcon, LinkIcon, LinkedInIcon, ShareIcon, XLogoIcon } from './pianoIcons'
 import { isOwnPiece, type LibraryPiece } from './pieces'
 
@@ -90,24 +90,6 @@ function entryText(entry: EntryState | undefined): string {
   }
 }
 
-const JOIN_KEY = 'piano.hits.join'
-
-/** Mitmachen ist an, bis jemand es ausschaltet; der Browser merkt es sich. */
-function readJoin(): boolean {
-  try {
-    return localStorage.getItem(JOIN_KEY) !== '0'
-  } catch {
-    return true
-  }
-}
-
-function writeJoin(on: boolean) {
-  try {
-    localStorage.setItem(JOIN_KEY, on ? '1' : '0')
-  } catch {
-    // privater Modus: gilt bis zum Neuladen
-  }
-}
 
 function ShareForm({
   piece,

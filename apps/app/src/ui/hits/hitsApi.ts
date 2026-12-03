@@ -9,6 +9,25 @@ import { store } from '@piano/core/sync/store'
 export const hitsAvailable = () =>
   typeof window !== 'undefined' && window.location.protocol.startsWith('http') && Boolean(import.meta.env.VITE_CONVEX_URL)
 
+const JOIN_KEY = 'piano.hits.join'
+
+/** Schalter „Beim Song des Monats mitmachen“: an, bis die Person ihn ausschaltet. Gilt auch für Agenten. */
+export function readJoin(): boolean {
+  try {
+    return localStorage.getItem(JOIN_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+export function writeJoin(on: boolean) {
+  try {
+    localStorage.setItem(JOIN_KEY, on ? '1' : '0')
+  } catch {
+    // privater Modus: gilt bis zum Neuladen
+  }
+}
+
 let hashed: { token: string; hash: Promise<string> } | undefined
 /** Hash des Geräteschlüssels, wie ihn Worker und Convex sehen */
 export function myDevice(): Promise<string> {
@@ -17,7 +36,7 @@ export function myDevice(): Promise<string> {
   return hashed.hash
 }
 
-export type HitsFailure = 'rate' | 'duplicate' | 'hidden' | 'closed' | 'unknown' | 'offline' | 'invalid'
+export type HitsFailure = 'rate' | 'duplicate' | 'hidden' | 'closed' | 'unknown' | 'offline' | 'invalid' | 'own'
 
 async function post<T>(action: string, body: Record<string, unknown>, timeoutMs = 6000): Promise<T | { ok: false; reason: HitsFailure }> {
   if (!hitsAvailable()) return { ok: false, reason: 'offline' }
@@ -105,6 +124,8 @@ export function failureText(reason: HitsFailure): string {
       return t.hits.voteClosed
     case 'unknown':
       return t.hits.notFound
+    case 'own':
+      return t.hits.ownVote
     default:
       return t.hits.offline
   }

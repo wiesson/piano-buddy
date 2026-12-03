@@ -4,7 +4,7 @@ import { components } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { sameHash } from './keys'
-import { HEX_HASH, MONTH_KEY, monthKey, prepareShare, sha256 } from '../packages/core/src/music/hits'
+import { HEX_HASH, MONTH_KEY, SEED_DEVICE, monthKey, prepareShare } from '../packages/core/src/music/hits'
 import { cleanField, cleanTitle, decodePiece, encodePieceRaw, parseHandle } from '../packages/core/src/music/pianoShare'
 
 /**
@@ -21,12 +21,14 @@ const limiter = new RateLimiter(components.rateLimiter, {
   shareIp: { kind: 'token bucket', rate: 120, period: HOUR },
   submitDevice: { kind: 'token bucket', rate: 5, period: DAY },
   submitIp: { kind: 'token bucket', rate: 20, period: DAY },
-  voteIp: { kind: 'token bucket', rate: 300, period: DAY },
+  voteIp: { kind: 'token bucket', rate: 50, period: DAY },
 })
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 const SHORT_ID = /^[a-z2-9]{6}$/
 const BOARD_LIMIT = 300
+/** So viele +1 je Eintrag aus einem Netz (IPv4 oder IPv6-/64): eine Familie, ein Büro, mehr nicht */
+const VOTES_PER_NETWORK = 3
 
 export const pieceArgs = v.object({
   code: v.string(),
@@ -110,7 +112,7 @@ export const share = mutation({
   },
 })
 
-async function addEntry(ctx: MutationCtx, p: Doc<'sharedPieces'>, month: string, device: string) {
+async function addEntry(ctx: MutationCtx, p: Doc<'sharedPieces'>, month: string, device: string, createdAt = Date.now()) {
   await ctx.db.insert('hitEntries', {
     pieceId: p._id,
     shortId: p.shortId,
@@ -123,7 +125,7 @@ async function addEntry(ctx: MutationCtx, p: Doc<'sharedPieces'>, month: string,
     ...(p.handle ? { handle: p.handle } : {}),
     votes: 0,
     deviceHash: device,
-    createdAt: Date.now(),
+    createdAt,
   })
   const m = await ctx.db.query('hitMonths').withIndex('by_month', (q) => q.eq('month', month)).first()
   if (m) await ctx.db.patch(m._id, { entries: m.entries + 1 })
@@ -149,17 +151,20 @@ export const submit = mutation({
   handler: async (ctx, { piece, ...g }) => {
     checkGate(g)
     checkPiece(piece)
-    const stored = await storePiece(ctx, g, piece)
-    if (typeof stored === 'string') return { ok: false as const, reason: stored }
-    const id = stored.shortId
     const month = monthKey(Date.now())
     const twin = await ctx.db
       .query('hitEntries')
       .withIndex('by_month_notes', (q) => q.eq('month', month).eq('notesHash', piece.notesHash))
       .first()
+    // Ausgeblendete Noten bekommen auch keinen neuen Kurzlink
+    if (twin?.hidden) return { ok: false as const, reason: 'hidden' as const }
+    const stored = await storePiece(ctx, g, piece)
+    if (typeof stored === 'string') return { ok: false as const, reason: stored }
+    const id = stored.shortId
     if (twin) {
-      if (twin.hidden) return { ok: false as const, reason: 'hidden' as const, id }
-      if (twin.deviceHash !== g.device) return { ok: false as const, reason: 'duplicate' as const, id }
+      // Nur wer den Eintrag angelegt hat, darf ihn ändern. Eingetragene von Arne (SEED_DEVICE) gehören keinem Browser.
+      const owner = HEX_HASH.test(twin.deviceHash) && twin.deviceHash === g.device
+      if (!owner) return { ok: false as const, reason: 'duplicate' as const, id }
       if (twin.pieceId !== stored._id) {
         await ctx.db.patch(twin._id, {
           pieceId: stored._id,
@@ -190,7 +195,7 @@ export const vote = mutation({
   args: { ...gate, entry: v.string() },
   returns: v.union(
     v.object({ ok: v.literal(true), votes: v.number(), already: v.boolean() }),
-    v.object({ ok: v.literal(false), reason: v.union(v.literal('rate'), v.literal('closed'), v.literal('unknown')) }),
+    v.object({ ok: v.literal(false), reason: v.union(v.literal('rate'), v.literal('closed'), v.literal('unknown'), v.literal('own')) }),
   ),
   handler: async (ctx, { entry, ...g }) => {
     checkGate(g)
@@ -203,6 +208,14 @@ export const vote = mutation({
       .withIndex('by_entry_device', (q) => q.eq('entryId', row._id).eq('deviceHash', g.device))
       .first()
     if (mine) return { ok: true as const, votes: row.votes, already: true }
+    // Kein +1 fürs eigene Stück
+    if (row.deviceHash === g.device) return { ok: false as const, reason: 'own' as const }
+    // Geräteschlüssel wählt der Browser selbst: Je Netz zählen nur wenige +1 für denselben Eintrag
+    const fromNetwork = await ctx.db
+      .query('hitVotes')
+      .withIndex('by_entry_ip', (q) => q.eq('entryId', row._id).eq('ipHash', g.ip))
+      .take(VOTES_PER_NETWORK)
+    if (fromNetwork.length >= VOTES_PER_NETWORK) return { ok: false as const, reason: 'rate' as const }
     if (!(await spend(ctx, [['voteIp', g.ip]]))) return { ok: false as const, reason: 'rate' as const }
     await ctx.db.insert('hitVotes', { entryId: row._id, month: row.month, deviceHash: g.device, ipHash: g.ip, at: Date.now() })
     await ctx.db.patch(row._id, { votes: row.votes + 1 })
@@ -412,7 +425,8 @@ export const enterShared = internalMutation({
         out.push({ ...row, result: `already (${twin.shortId})` })
         continue
       }
-      if (!dryRun) await addEntry(ctx, p, month, p.deviceHash)
+      // Gleichstand entscheidet, wer früher dran war: also wann es geteilt wurde
+      if (!dryRun) await addEntry(ctx, p, month, p.deviceHash, p.createdAt)
       out.push({ ...row, result: dryRun ? 'would enter' : 'entered' })
     }
     return out
@@ -431,7 +445,7 @@ export const seedEntry = internalMutation({
     const p = await prepareShare(
       encodePieceRaw({ ...decoded, model: cleanField(model) || decoded.model, handle: parseHandle(handle) || decoded.handle }),
     )
-    const seed = await sha256('hits:seed')
+    const seed = SEED_DEVICE
     let stored = await ctx.db
       .query('sharedPieces')
       .withIndex('by_codeHash', (q) => q.eq('codeHash', p.codeHash))
@@ -444,12 +458,14 @@ export const seedEntry = internalMutation({
       const id = await ctx.db.insert('sharedPieces', { ...p, shortId, deviceHash: seed, ipHash: seed, createdAt: Date.now() })
       stored = (await ctx.db.get(id))!
     }
+    // Ausgeblendetes holt nur hide({ hidden: false }) zurück, nicht dieser Weg
+    if (stored.hidden) return { result: 'hidden', id: stored.shortId }
     const month = monthKey(Date.now())
     const twin = await ctx.db
       .query('hitEntries')
       .withIndex('by_month_notes', (q) => q.eq('month', month).eq('notesHash', p.notesHash))
       .first()
-    if (twin) return { result: 'already', id: twin.shortId, month, title: twin.title }
+    if (twin) return { result: twin.hidden ? 'hidden' : 'already', id: twin.shortId, month, title: twin.title }
     await addEntry(ctx, stored, month, seed)
     return { result: 'entered', id: stored.shortId, month, title: stored.title, model: stored.model, handle: stored.handle }
   },

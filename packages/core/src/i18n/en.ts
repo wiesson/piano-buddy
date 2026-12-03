@@ -719,6 +719,7 @@ export const en: Messages = {
     rate: 'Too many tries right now, please try again later',
     hiddenPiece: 'This piece can’t be submitted',
     offline: 'Can’t reach the server, please try again later',
+    ownVote: 'Your own piece: the +1s are for the others',
     voteClosed: 'This month is already closed',
     stored: 'Shared pieces are stored by us.',
     notFound: 'This link doesn’t exist (anymore).',

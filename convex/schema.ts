@@ -182,6 +182,7 @@ export default defineSchema({
     at: v.number(),
   })
     .index('by_entry_device', ['entryId', 'deviceHash'])
+    .index('by_entry_ip', ['entryId', 'ipHash'])
     .index('by_month_device', ['month', 'deviceHash']),
   /** Monate mit Einreichungen, fürs Archiv */
   hitMonths: defineTable({ month: v.string(), entries: v.number() }).index('by_month', ['month']),

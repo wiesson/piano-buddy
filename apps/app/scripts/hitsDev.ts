@@ -19,6 +19,8 @@ export function hitsDev(): Plugin {
           for await (const c of req) chunks.push(c as Buffer)
           const headers = new Headers()
           for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
+          // Wie bei Cloudflare: die Adresse der Verbindung, nicht was der Browser behauptet
+          headers.set('CF-Connecting-IP', (req.socket.remoteAddress ?? '127.0.0.1').replace(/^::ffff:/, ''))
           const request = new Request(`http://${req.headers.host}${req.url}`, {
             method: req.method,
             headers,

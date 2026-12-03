@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { monthKey, ownTwin, prepareShare } from './hits'
+import { agentEntry, ipNetwork, monthKey, ownTwin, prepareShare } from './hits'
 import { decodePiece, encodePiece, encodePieceBytes, encodePieceRaw, type SharePiece } from './pianoShare'
 
 const piece: SharePiece = {
@@ -74,5 +74,40 @@ describe('Eigenen Link im selben Browser öffnen', () => {
     expect(ownTwin([{ ...mine, imported: true }], back)).toBeUndefined()
     expect(ownTwin([{ ...mine, bpm: 73 }], back)).toBeUndefined()
     expect(ownTwin([{ ...mine, notes: mine.notes.map((n) => ({ ...n, midi: n.midi + 1 })) }], back)).toBeUndefined()
+  })
+})
+
+describe('Netz für die Grenzen', () => {
+  it('zählt IPv6 je /64, egal welche Adresse darin', () => {
+    const a = ipNetwork('2a02:810b:c3f:ab00:1234:5678:9abc:def0')
+    expect(a).toBe('2a02:810b:c3f:ab00::/64')
+    expect(ipNetwork('2a02:810b:c3f:ab00::1')).toBe(a)
+    expect(ipNetwork('2A02:810B:0C3F:AB00:FFFF:0:0:2')).toBe(a)
+    expect(ipNetwork('2a02:810b:c3f:ab01::1')).not.toBe(a)
+    expect(ipNetwork('::1')).toBe('0:0:0:0::/64')
+    expect(ipNetwork('2001:db8::')).toBe('2001:db8:0:0::/64')
+  })
+
+  it('lässt IPv4 ganz, auch in IPv6 verpackt, und lehnt Unsinn ab', () => {
+    expect(ipNetwork('203.0.113.7')).toBe('203.0.113.7')
+    expect(ipNetwork('::ffff:203.0.113.7')).toBe('203.0.113.7')
+    for (const bad of [null, undefined, '', 'local', '1::2::3', '1:2:3:4:5:6:7:8:9', '12345::1', 'g::1']) {
+      expect(ipNetwork(bad), String(bad)).toBeUndefined()
+    }
+  })
+})
+
+describe('Agent reicht ein', () => {
+  it('nur wenn die Person mitmacht', () => {
+    expect(agentEntry(false, undefined)).toEqual({ ok: false, reason: 'off' })
+    expect(agentEntry(false, '@wiesson')).toEqual({ ok: false, reason: 'off' })
+  })
+
+  it('mit Handle nur, wenn der Agent einen nennt, und nur einen echten', () => {
+    expect(agentEntry(true, undefined)).toEqual({ ok: true })
+    expect(agentEntry(true, null)).toEqual({ ok: true })
+    expect(agentEntry(true, '＠wiesson')).toEqual({ ok: true, handle: 'wiesson' })
+    expect(agentEntry(true, 'Arne Wiese')).toEqual({ ok: false, reason: 'handle' })
+    expect(agentEntry(true, 42)).toEqual({ ok: false, reason: 'handle' })
   })
 })
