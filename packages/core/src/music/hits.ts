@@ -20,23 +20,6 @@ export function previousMonth(month: string): string {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
 }
 
-const HANDLE = /^[A-Za-z0-9_]{1,15}$/
-// Pfade auf x.com, die kein Profil sind
-const NOT_PROFILES = new Set(['i', 'home', 'intent', 'search', 'explore', 'settings', 'share', 'hashtag', 'messages', 'notifications', 'compose'])
-
-/**
- * X-Handle aus dem, was Menschen und Agenten so eintippen: `@wiesson`, `＠wiesson`, `wiesson`,
- * `x.com/wiesson`, `https://twitter.com/wiesson?s=21`. Leer → `undefined`, nicht lesbar → `null`.
- */
-export function parseXHandle(input: string | undefined): string | null | undefined {
-  const text = cleanField(input).replace(/^[@＠]/, '')
-  if (!text) return undefined
-  const url = /^(?:https?:\/\/)?(?:(?:www|mobile)\.)?(?:x|twitter)\.com\/([^/?#\s]+)/i.exec(text)
-  const handle = url ? url[1].replace(/^[@＠]/, '') : text
-  if (!HANDLE.test(handle) || NOT_PROFILES.has(handle.toLowerCase())) return null
-  return handle
-}
-
 /** Gerät im Wettbewerb: nie derselbe Hash wie beim Sync, damit sich die beiden nicht verknüpfen lassen. */
 export function deviceHash(token: string): Promise<string> {
   return sha256(`hits:${token}`)
@@ -60,7 +43,7 @@ export type PreparedShare = {
   noteCount: number
   seconds: number
   model?: string
-  author?: string
+  /** X-Handle ohne @, schon vom Decoder geprüft */
   handle?: string
 }
 
@@ -75,8 +58,7 @@ export async function prepareShare(rawCode: string): Promise<PreparedShare> {
   })
   const beats = piece.notes.reduce((end, n) => Math.max(end, n.beat + n.dur), 0)
   const model = cleanField(piece.model) || undefined
-  const author = cleanField(piece.author) || undefined
-  const handle = parseXHandle(author) ?? undefined
+  const handle = piece.handle || undefined
   return {
     code,
     codeHash: await sha256(code),
@@ -86,7 +68,6 @@ export async function prepareShare(rawCode: string): Promise<PreparedShare> {
     noteCount: piece.notes.length,
     seconds: Math.round((beats * 60) / piece.bpm),
     ...(model ? { model } : {}),
-    ...(author ? { author } : {}),
     ...(handle ? { handle } : {}),
   }
 }

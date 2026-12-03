@@ -145,7 +145,6 @@ export default defineSchema({
     noteCount: v.number(),
     seconds: v.number(),
     model: v.optional(v.string()),
-    author: v.optional(v.string()),
     handle: v.optional(v.string()),
     deviceHash: v.string(),
     ipHash: v.string(),

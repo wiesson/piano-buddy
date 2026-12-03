@@ -45,7 +45,7 @@ afterEach(() => {
 describe('Kurzlinks', () => {
   it('findet ein geteiltes Stück über die kurze ID wieder, dasselbe Stück bekommt dieselbe ID', async () => {
     const t = setup()
-    const piece = await prep(tune('Morgen', 0, { model: 'Claude Sonnet', author: '@wiesson' }))
+    const piece = await prep(tune('Morgen', 0, { model: 'Claude Sonnet', handle: 'wiesson' }))
     const a = await t.mutation(api.hits.share, { ...(await gate('a')), piece })
     const b = await t.mutation(api.hits.share, { ...(await gate('b', 'ip-2')), piece })
     if (!a.ok || !b.ok) throw new Error('share failed')

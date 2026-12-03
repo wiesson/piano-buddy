@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { monthKey, parseXHandle, prepareShare } from './hits'
+import { monthKey, prepareShare } from './hits'
 import { encodePiece, encodePieceBytes, encodePieceRaw, type SharePiece } from './pianoShare'
 
 const piece: SharePiece = {
@@ -10,37 +10,10 @@ const piece: SharePiece = {
     { midi: 48, beat: 0, dur: 2, velocity: 70, hand: 'L' },
   ],
   model: 'Claude Sonnet 5.5',
-  author: 'x.com/wiesson',
+  handle: 'wiesson',
 }
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-
-describe('X-Handle', () => {
-  it.each([
-    ['@wiesson', 'wiesson'],
-    ['＠wiesson', 'wiesson'],
-    ['wiesson', 'wiesson'],
-    ['x.com/wiesson', 'wiesson'],
-    ['https://x.com/wiesson/status/123', 'wiesson'],
-    ['https://mobile.twitter.com/Wies_son?s=21', 'Wies_son'],
-    ['  @wiesson  ', 'wiesson'],
-  ])('liest %s als %s', (input, handle) => {
-    expect(parseXHandle(input)).toBe(handle)
-  })
-
-  it.each(['Arne Wiese', 'wiesson.dev', 'a_very_long_handle_name', 'x.com/home', 'x.com/i/flow', 'linkedin.com/in/arne', '@wie$son'])(
-    'lehnt %s ab',
-    (input) => {
-      expect(parseXHandle(input)).toBeNull()
-    },
-  )
-
-  it('lässt leere Eingaben leer', () => {
-    expect(parseXHandle('')).toBeUndefined()
-    expect(parseXHandle(' @ ')).toBeUndefined()
-    expect(parseXHandle(undefined)).toBeUndefined()
-  })
-})
 
 describe('Monat des Wettbewerbs', () => {
   it('folgt der Berliner Zeit, auch über den Jahreswechsel und die Zeitumstellung', () => {

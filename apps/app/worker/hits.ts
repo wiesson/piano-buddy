@@ -20,7 +20,6 @@ export type SharedPiece = {
   seconds: number
   noteCount: number
   model?: string
-  author?: string
   handle?: string
 }
 

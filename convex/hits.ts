@@ -37,7 +37,6 @@ export const pieceArgs = v.object({
   noteCount: v.number(),
   seconds: v.number(),
   model: v.optional(v.string()),
-  author: v.optional(v.string()),
   handle: v.optional(v.string()),
 })
 const gate = { secret: v.string(), device: v.string(), ip: v.string() }
@@ -58,7 +57,6 @@ function checkPiece(p: typeof pieceArgs.type) {
     p.title === cleanTitle(p.title) &&
     p.title.length > 0 &&
     (p.model === undefined || p.model === cleanField(p.model)) &&
-    (p.author === undefined || p.author === cleanField(p.author)) &&
     (p.handle === undefined || /^[A-Za-z0-9_]{1,15}$/.test(p.handle))
   if (!ok) throw new Error('bad piece')
 }
@@ -183,7 +181,6 @@ const pieceView = v.object({
   seconds: v.number(),
   noteCount: v.number(),
   model: v.optional(v.string()),
-  author: v.optional(v.string()),
   handle: v.optional(v.string()),
 })
 
@@ -203,7 +200,6 @@ export const piece = query({
       seconds: p.seconds,
       noteCount: p.noteCount,
       ...(p.model ? { model: p.model } : {}),
-      ...(p.author ? { author: p.author } : {}),
       ...(p.handle ? { handle: p.handle } : {}),
     }
   },
@@ -323,7 +319,6 @@ export const recent = internalQuery({
       url: `https://pianobuddy.fyi/app/s/${p.shortId}`,
       title: p.title,
       model: p.model,
-      author: p.author,
       handle: p.handle,
       at: new Date(p.createdAt).toISOString(),
       hidden: p.hidden ?? false,
