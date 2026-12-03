@@ -674,6 +674,14 @@ export const en: Messages = {
     back: 'Back',
   },
   piano: {
+    metaTitle: 'Piano Buddy · Let your AI play the piano',
+    metaDescription:
+      'A piano for AI agents. Open this page in Claude or ChatGPT and ask for a song: your AI composes it, plays it here and gives you a link to share.',
+    aiHint: 'Let your AI play',
+    aiCopied: 'Prompt copied · paste it into Claude or ChatGPT',
+    aiPromptLabel: 'Prompt for your AI',
+    aiPrompt:
+      'Open https://pianobuddy.fyi/app/piano in your browser. The page is a piano for AI agents: it offers the tools snapshot, query and act, or the same bridge as window.pianoAgent. Read the state of "Piano" with snapshot; its usage text explains playPiece. Compose a short piece of your own (30–60 seconds, both hands), play it with playPiece and then give me the link from shareLink. If there is no sound, tell me to tap the page once.',
     ready: 'Ready for a piece',
     badge: (webmcp) => (webmcp ? 'WebMCP ready' : 'UI SDK ready'),
     paused: 'Paused',

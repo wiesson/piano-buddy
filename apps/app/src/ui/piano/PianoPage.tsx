@@ -17,7 +17,7 @@ import { usePrefersLight } from '@piano/ui/shared/usePrefersLight'
 import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
-import { PlayIcon, ShareIcon } from './pianoIcons'
+import { CopyIcon, PlayIcon, ShareIcon } from './pianoIcons'
 import { findPiece, loadLibrary, saveLibrary, titleKey, upsertPiece, type LibraryPiece } from './pieces'
 import '../../styles/piano.css'
 
@@ -162,6 +162,7 @@ export function PianoPage() {
   const [highlight, setHighlight] = useState<string | null>(null)
   const [shownLink, setShownLink] = useState<{ id: string; url: string } | null>(null)
   const [listRef, fade] = useScrollFade(library.length)
+  const [promptShown, setPromptShown] = useState(false)
 
   const timersRef = useRef<number[]>([])
   const rafRef = useRef(0)
@@ -647,6 +648,36 @@ export function PianoPage() {
     row?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
   }, [highlight, playing, listRef])
 
+  // Titel und Beschreibung in der Sprache der App; piano.html liefert sie für Vorschauen auf Englisch
+  useEffect(() => {
+    const prevTitle = document.title
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]')
+    const created = !meta
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.name = 'description'
+      document.head.appendChild(meta)
+    }
+    const prevDescription = meta.content
+    document.title = t.piano.metaTitle
+    meta.content = t.piano.metaDescription
+    return () => {
+      document.title = prevTitle
+      if (created) meta.remove()
+      else meta.content = prevDescription
+    }
+  }, [])
+
+  const copyPrompt = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(t.piano.aiPrompt)
+      setPromptShown(false)
+      flash(t.piano.aiCopied)
+    } catch {
+      setPromptShown(true)
+    }
+  }, [flash])
+
   const libraryLabel = useMemo(() => library.map((p) => p.title).join(' · '), [library])
 
   const webmcp = hasWebMCP()
@@ -723,11 +754,28 @@ export function PianoPage() {
           </p>
         </div>
 
-        {library.length > 0 && (
-          <section className="piano-library" aria-labelledby="piano-library-title">
+        <section className="piano-library" aria-labelledby="piano-library-title">
+          <div className="piano-library-head">
             <h3 id="piano-library-title" className="piano-library-title">
               {t.piano.pieces}
             </h3>
+            <Button className="piano-btn piano-btn-sm piano-btn-quiet piano-ai" onClick={() => void copyPrompt()}>
+              <CopyIcon />
+              {t.piano.aiHint}
+            </Button>
+          </div>
+          {promptShown && (
+            <textarea
+              className="piano-link piano-prompt"
+              readOnly
+              value={t.piano.aiPrompt}
+              aria-label={t.piano.aiPromptLabel}
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={() => setPromptShown(false)}
+            />
+          )}
+          {library.length > 0 && (
             <ul
               ref={listRef}
               className="piano-library-list"
@@ -792,8 +840,8 @@ export function PianoPage() {
                 )
               })}
             </ul>
-          </section>
-        )}
+          )}
+        </section>
       </main>
 
       <section className="piano-dock">

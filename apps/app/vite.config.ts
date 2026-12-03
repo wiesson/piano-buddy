@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
+import { pianoHtml } from './scripts/pianoPage'
 
 /**
  * Die App läuft im Web unter pianobuddy.fyi/app (eigener Worker auf der Route /app*, gleiche
@@ -78,8 +79,10 @@ export default defineConfig({
       name: 'piano-app-fallback',
       apply: 'build' as const,
       closeBundle: async () => {
-        const { copyFile } = await import('node:fs/promises')
+        const { copyFile, readFile, writeFile } = await import('node:fs/promises')
         await copyFile('dist/app/index.html', 'dist/index.html')
+        // /app/piano mit eigenen Metatags: Der Worker liefert piano.html für /app/piano ohne Umleitung
+        await writeFile('dist/app/piano.html', pianoHtml(await readFile('dist/app/index.html', 'utf8')))
       },
     },
   ],

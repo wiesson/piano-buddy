@@ -101,6 +101,29 @@ Key facts:
 - Coming soon: native iOS and Android apps with Bluetooth MIDI (waitlist on the home page).
 - Built by ${SITE.author.name} (${SITE.author.url}), ${SITE.studio.name} (${SITE.studio.url}), Germany.
 
+## Play for me (AI agents)
+
+${SITE.url}app/piano is a piano that AI agents can play. Open it in a browser your agent controls (Claude, ChatGPT, Gemini or any agent with browser tools) and ask for a song: the agent composes a piece, plays it on the page and returns a link to share.
+
+- Tools: in a browser with WebMCP (document.modelContext) the page registers the tools snapshot, query and act. Otherwise the same bridge is available as window.pianoAgent with snapshot(), query() and act().
+- Start with snapshot(). The component named "Piano" lists its actions, the saved pieces and a usage text.
+- playPiece({ title, bpm 20-240, notes: [{ note 'C4' | 'F#4' | 'Bb3' or midi 21-108, beat, dur, velocity 1-127 or 0-1, hand 'L' | 'R' }] }) plays a piece and saves it to the library. playPiece('<title>') plays a saved piece again.
+- savePiece(piece) saves without playing, deletePiece('<title>') removes one, shareLink('<title>'?) returns a link that opens the piece on any device.
+- pause(), resume(), setLoop(true) and stop() control playback. Note names are English: B is B natural, Bb is B flat.
+- A person has to tap the page once before the browser allows sound.
+
+Example:
+
+\`\`\`js
+act({ steps: [{ ref: "Piano", action: "playPiece", args: [{ title: "Morning", bpm: 96, notes: [
+  { note: "C3", beat: 0, dur: 4, velocity: 70, hand: "L" },
+  { note: "E4", beat: 0, dur: 1, velocity: 84, hand: "R" },
+  { note: "G4", beat: 1, dur: 1, velocity: 80, hand: "R" },
+  { note: "C5", beat: 2, dur: 2, velocity: 88, hand: "R" }
+] }] }] })
+act({ steps: [{ ref: "Piano", action: "shareLink", args: ["Morning"] }] })
+\`\`\`
+
 ## Learning path
 
 ${lessons}
@@ -117,6 +140,7 @@ ${faq}
 ## Links
 
 - [App](${SITE.url})
+- [Piano for AI agents](${SITE.url}app/piano)
 - [Changelog](${SITE.url}changelog)
 - [Source code](${SITE.source})
 - [Report a bug or request a feature](${SITE.issues})

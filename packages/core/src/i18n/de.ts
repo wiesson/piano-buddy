@@ -679,6 +679,14 @@ export const de = {
     back: 'Zurück',
   },
   piano: {
+    metaTitle: 'Piano Buddy · Lass deine KI Klavier spielen',
+    metaDescription:
+      'Ein Klavier für KI-Agenten. Öffne die Seite in Claude oder ChatGPT und wünsch dir ein Lied: Deine KI komponiert es, spielt es hier und gibt dir einen Link zum Teilen.',
+    aiHint: 'Lass deine KI spielen',
+    aiCopied: 'Prompt kopiert · in Claude oder ChatGPT einfügen',
+    aiPromptLabel: 'Prompt für deine KI',
+    aiPrompt:
+      'Öffne https://pianobuddy.fyi/app/piano in deinem Browser. Die Seite ist ein Klavier für KI-Agenten: Sie stellt die Werkzeuge snapshot, query und act bereit, sonst dieselbe Brücke als window.pianoAgent. Lies mit snapshot den Zustand von „Piano“; unter usage steht, wie playPiece funktioniert. Komponiere ein eigenes kurzes Stück (30–60 Sekunden, beide Hände), spiel es mit playPiece und gib mir danach den Link aus shareLink. Kommt kein Ton, sag mir, dass ich einmal auf die Seite tippen soll.',
     ready: 'Bereit für ein Stück',
     badge: (webmcp: boolean): string => (webmcp ? 'WebMCP bereit' : 'UI SDK bereit'),
     paused: 'Pausiert',
