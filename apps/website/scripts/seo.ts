@@ -103,12 +103,13 @@ Key facts:
 
 ## Play for me (AI agents)
 
-${SITE.url}app/piano is a piano that AI agents can play. Open it in a browser your agent controls (Claude, ChatGPT, Gemini or any agent with browser tools) and ask for a song: the agent composes a piece, plays it on the page and returns a link to share.
+${SITE.url}app/piano (short: ${SITE.url}ai) is a piano that AI agents can play. Open it in a browser your agent controls (Claude, ChatGPT, Gemini or any agent with browser tools) and ask for a song: the agent composes a piece, plays it on the page and returns a link to share.
 
 - Tools: in a browser with WebMCP (document.modelContext) the page registers the tools snapshot, query and act. Otherwise the same bridge is available as window.pianoAgent with snapshot(), query() and act().
 - Start with snapshot(). The component named "Piano" lists its actions, the saved pieces and a usage text.
-- playPiece({ title, bpm 20-240, model?, notes: [{ note 'C4' | 'F#4' | 'Bb3' or midi 21-108, beat, dur, velocity 1-127 or 0-1, hand 'L' | 'R' }] }) plays a piece and saves it to the library. model names the AI that wrote it, like 'Claude Sonnet' or 'ChatGPT'. playPiece('<title>') plays a saved piece again.
-- savePiece(piece) saves without playing, deletePiece('<title>') removes one, shareLink('<title>'?, '<model>'?) returns a link that opens the piece on any device. The link's preview on X and LinkedIn names the model and, if the person set one, their name.
+- playPiece({ title, bpm 20-240, model?, notes: [{ note 'C4' | 'F#4' | 'Bb3' or midi 21-108, beat, dur, velocity 1-127 or 0-1, hand 'L' | 'R' }] }) plays a piece and saves it to the library on this device. model names the AI that wrote it, like 'Claude Sonnet' or 'ChatGPT'. playPiece('<title>') plays a saved piece again.
+- savePiece(piece) saves without playing, deletePiece('<title>') removes one.
+- shareLink('<title>'?, '<model>'?) returns a link like ${SITE.url}app/piano?s=<code>. The code holds the whole piece, so the link opens on any device without an account. Its preview card on X and LinkedIn shows the title, the model and, if the person added one in the Share dialog, their X handle, for example "Morning · Claude Sonnet for @name". Only the person sets the handle; agents cannot pass one.
 - pause(), resume(), setLoop(true) and stop() control playback. Note names are English: B is B natural, Bb is B flat.
 - A person has to tap the page once before the browser allows sound.
 

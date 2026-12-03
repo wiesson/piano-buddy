@@ -43,6 +43,25 @@ the smeared spectrum makes the neighbouring semitone ring along.
 Known limit, kept honest in the tests (`it.fails`): when both hands play an octave apart, the
 left hand alone sounds like both. MIDI is exact there.
 
+## The AI piano
+
+[pianobuddy.fyi/app/piano](https://pianobuddy.fyi/app/piano) (short: [/ai](https://pianobuddy.fyi/ai))
+is a piano your AI plays. An agent with browser tools opens the page, composes a piece and plays
+it; the piece lands in a small library on the device.
+
+- **Agent bridge:** the page describes itself with UI SDK's `agent` entry. Browsers with WebMCP
+  get the tools `snapshot`, `query` and `act`; elsewhere the same bridge sits on
+  `window.pianoAgent`. The component "Piano" offers `playPiece`, `savePiece`, `deletePiece`,
+  `shareLink`, `pause`, `resume`, `setLoop` and `stop`.
+- **Share links:** `/app/piano?s=<code>` carries the whole piece (title, tempo, notes, and the AI
+  model and the person's X handle when set), deflated and base64url-encoded in
+  `packages/core/src/music/pianoShare.ts`. Nothing is stored on a server; older links keep working.
+- **Share dialog:** X handle and model fields with a live preview of the card, post to X or
+  LinkedIn, copy the link.
+- **Preview cards:** the app Worker (`apps/app/worker`) rewrites title and meta tags for shared
+  links and renders an image per piece with Takumi, so X and LinkedIn show
+  "Konfetti · ChatGPT for @name".
+
 ## Layout
 
 A pnpm monorepo on [Vite+](https://viteplus.dev):
@@ -62,8 +81,11 @@ Website and app share one domain, so progress and device keys in the browser car
 
 - Vite+ (Vite, Vitest), React 19, TypeScript, TanStack Router, Canvas 2D for the piano roll,
   [VexFlow](https://vexflow.com) for sheet music
-- [UI SDK](https://github.com/vercel-labs/ui) by Vercel Labs (beta): segmented control, toggles,
-  dialog, OTP input, toasts, all styled by hand
+- [UI SDK](https://ui-sdk.dev/docs/react/components) by Vercel Labs (beta), all styled by hand:
+  Segmented Control, Toggle, Switch (Concert on the AI piano), Button, Menu, Dialog (the Share
+  dialog, a bottom sheet on touch screens via `presentation="auto"`), Drawer, Popover, Alert
+  Dialog, Slider, Field and Input, File Input, OTP Input, Checkbox (website), Toast and
+  Shortcuts, plus `primitive` for the accessible piano keys and `agent` for the agent bridge
 - [Convex](https://convex.dev) for sync, tested with `convex-test`
 - [Capacitor 8](https://capacitorjs.com) for iOS with a small CoreMIDI plugin
   (`apps/app/ios/App/App/PianoMidi.swift`), because Safari has no Web MIDI
