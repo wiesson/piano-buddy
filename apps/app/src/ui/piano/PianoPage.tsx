@@ -338,6 +338,9 @@ export function PianoPage() {
                   onPointerUp={() => releasePointer(midi)}
                   onPointerCancel={() => releasePointer(midi)}
                   onPointerLeave={() => releasePointer(midi)}
+                  onClick={(e) => {
+                    if (e.detail !== 0) e.preventDefault()
+                  }}
                 >
                   <span className="ap-inlay" aria-hidden="true">
                     {midi % 12 === 0 && <span className="ap-label">{displayNoteLabel(midi)}</span>}
@@ -363,6 +366,9 @@ export function PianoPage() {
                   onPointerUp={() => releasePointer(midi)}
                   onPointerCancel={() => releasePointer(midi)}
                   onPointerLeave={() => releasePointer(midi)}
+                  onClick={(e) => {
+                    if (e.detail !== 0) e.preventDefault()
+                  }}
                 >
                   <span className="ap-inlay" aria-hidden="true" />
                 </pianoParts.Key>
