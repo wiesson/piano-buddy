@@ -18,6 +18,15 @@ export function PlayIcon() {
   )
 }
 
+export function PauseIcon() {
+  return (
+    <svg {...iconProps}>
+      <rect x="6.5" y="5.5" width="4" height="13" rx="1" fill="currentColor" stroke="none" />
+      <rect x="13.5" y="5.5" width="4" height="13" rx="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 export function ShareIcon() {
   return (
     <svg {...iconProps}>

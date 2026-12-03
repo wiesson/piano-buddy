@@ -1,7 +1,7 @@
 import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
 import type { NormalizedPiece, PieceNote } from './agentPiano'
 
-/** `imported`: kam über einen geteilten Link; sein Autor bleibt beim Weiterteilen stehen. */
+/** `imported`: kam über einen geteilten Link; sein X-Handle bleibt beim Weiterteilen stehen. */
 export type LibraryPiece = NormalizedPiece & { id: string; savedAt: number; imported?: boolean }
 
 const KEY = 'piano.library.v1'
@@ -164,7 +164,7 @@ function isLibraryPiece(p: unknown): p is LibraryPiece {
     x.notes.length <= MAX_NOTES &&
     x.notes.every(isNote) &&
     (x.model === undefined || typeof x.model === 'string') &&
-    (x.author === undefined || typeof x.author === 'string') &&
+    (x.handle === undefined || typeof x.handle === 'string') &&
     (x.imported === undefined || typeof x.imported === 'boolean')
   )
 }
@@ -204,11 +204,11 @@ export function upsertPiece(
 }
 
 /** Modell und Name ändern das Stück nicht: Es bleibt an seinem Platz, leere Werte fallen weg. */
-export function setPieceFields(pieces: LibraryPiece[], id: string, fields: { model?: string; author?: string }): LibraryPiece[] {
+export function setPieceFields(pieces: LibraryPiece[], id: string, fields: { model?: string; handle?: string }): LibraryPiece[] {
   return pieces.map((p) => {
     if (p.id !== id) return p
     const next = { ...p }
-    for (const key of ['model', 'author'] as const) {
+    for (const key of ['model', 'handle'] as const) {
       if (!(key in fields)) continue
       const value = fields[key]
       if (value) next[key] = value

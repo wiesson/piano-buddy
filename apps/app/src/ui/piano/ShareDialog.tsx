@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { t } from '@piano/core/i18n'
-import { FIELD_CHARS, cleanField, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
+import { FIELD_CHARS, cleanField, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { CloseIcon } from '@piano/ui/shared/icons'
 import { CheckIcon, LinkIcon, LinkedInIcon, ShareIcon, XLogoIcon } from './pianoIcons'
 import type { LibraryPiece } from './pieces'
 
-/** Nur Felder, die im Dialog bearbeitet wurden; die anderen fehlen. */
-export type ShareFields = { name?: string; model?: string }
+/** Nur Felder, die im Dialog bearbeitet wurden, so wie eingegeben; die anderen fehlen. */
+export type ShareFields = { handle?: string; model?: string }
 
 // Der Code steht in der Abfrage, nicht im Anker: So liest der Worker ihn und baut die Vorschau für X und LinkedIn.
 // In der iOS-App (capacitor://) zeigen Links auf die Website.
@@ -23,11 +23,20 @@ function canShareNatively(): boolean {
   return typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches
 }
 
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms)
+    return () => window.clearTimeout(timer)
+  }, [value, ms])
+  return settled
+}
+
 // Der rohe Link gilt sofort, der kurze kommt nach einer Tipp-Pause nach.
-function useShareUrl(piece: LibraryPiece, model: string | undefined, author: string | undefined): string {
+function useShareUrl(piece: LibraryPiece, model: string | undefined, handle: string | undefined): string {
   const shared = useMemo(
-    () => ({ title: piece.title, bpm: piece.bpm, notes: piece.notes, model, author }),
-    [piece.title, piece.bpm, piece.notes, model, author],
+    () => ({ title: piece.title, bpm: piece.bpm, notes: piece.notes, model, handle }),
+    [piece.title, piece.bpm, piece.notes, model, handle],
   )
   const [url, setUrl] = useState(() => shareUrl(encodePieceRaw(shared)))
   useEffect(() => {
@@ -51,27 +60,33 @@ function useShareUrl(piece: LibraryPiece, model: string | undefined, author: str
 
 function ShareForm({
   piece,
-  name,
+  handle: ownHandle,
   latest,
   onCommit,
 }: {
   piece: LibraryPiece
-  name: string
+  handle: string
   latest: RefObject<ShareFields | null>
   onCommit: (piece: LibraryPiece, fields: ShareFields) => void
 }) {
-  const [author, setAuthor] = useState(() => (piece.imported ? (piece.author ?? '') : name))
+  const [handleInput, setHandleInput] = useState(() => {
+    const start = piece.imported ? piece.handle : ownHandle
+    return start ? `@${start}` : ''
+  })
   const [model, setModel] = useState(() => piece.model ?? '')
-  const [touched, setTouched] = useState({ name: false, model: false })
+  const [touched, setTouched] = useState({ handle: false, model: false })
   const [copied, setCopied] = useState(false)
   const [showLink, setShowLink] = useState(false)
   const [native] = useState(canShareNatively)
-  const fields: ShareFields = { ...(touched.name ? { name: author } : {}), ...(touched.model ? { model } : {}) }
+  const fields: ShareFields = { ...(touched.handle ? { handle: handleInput } : {}), ...(touched.model ? { model } : {}) }
   latest.current = fields
 
   const cleanModel = cleanField(model) || undefined
-  const cleanAuthor = cleanField(author) || undefined
-  const url = useShareUrl(piece, cleanModel, cleanAuthor)
+  const handle = parseHandle(handleInput) || undefined
+  const notAHandle = handleInput.trim() !== '' && !handle
+  // Der Avatar lädt erst, wenn das Tippen ruht: nicht für jeden halben Handle ein Bild
+  const avatar = useSettled(handle, 400)
+  const url = useShareUrl(piece, cleanModel, handle)
   const text = t.piano.shareText(piece.title, cleanModel)
   const commit = () => onCommit(piece, fields)
 
@@ -116,28 +131,41 @@ function ShareForm({
           <span className="piano-share-card-pill">Composed by {cleanModel ?? 'AI'}</span>
         </div>
         <span className="piano-share-card-title">{piece.title}</span>
-        <span className="piano-share-card-for">{cleanAuthor ? `for ${cleanAuthor}` : ' '}</span>
+        <span className="piano-share-card-for">
+          {handle && avatar === handle && (
+            <img
+              className="piano-share-card-avatar"
+              src={`https://unavatar.io/x/${handle}`}
+              alt=""
+              width={18}
+              height={18}
+              referrerPolicy="no-referrer"
+            />
+          )}
+          {handle ? `for @${handle}` : '\u00a0'}
+        </span>
         <span className="piano-share-card-keys" aria-hidden="true" />
       </div>
       <DialogDescription className="piano-share-caption">{t.piano.sharePreview}</DialogDescription>
 
       <div className="piano-share-fields">
         <Field className="piano-share-field">
-          <FieldLabel className="piano-share-label">{t.piano.nameLabel}</FieldLabel>
+          <FieldLabel className="piano-share-label">{t.piano.handleLabel}</FieldLabel>
           <Input
             className="piano-share-input"
-            value={author}
+            value={handleInput}
             onValueChange={(value) => {
-              setAuthor(value)
-              setTouched((prev) => (prev.name ? prev : { ...prev, name: true }))
+              setHandleInput(value)
+              setTouched((prev) => (prev.handle ? prev : { ...prev, handle: true }))
             }}
-            placeholder={t.piano.namePlaceholder}
-            maxLength={FIELD_CHARS}
-            autoComplete="nickname"
+            placeholder={t.piano.handlePlaceholder}
+            maxLength={60}
+            autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
             enterKeyHint="done"
           />
+          {notAHandle && <FieldDescription className="piano-share-hint">{t.piano.handleHint}</FieldDescription>}
         </Field>
         <Field className="piano-share-field">
           <FieldLabel className="piano-share-label">{t.piano.modelLabel}</FieldLabel>
@@ -211,7 +239,7 @@ export function ShareDialog({
   piece,
   open,
   session,
-  name,
+  handle,
   finalFocus,
   onOpenChange,
   onCommit,
@@ -219,7 +247,7 @@ export function ShareDialog({
   piece: LibraryPiece | undefined
   open: boolean
   session: number
-  name: string
+  handle: string
   finalFocus: () => HTMLElement | null
   onOpenChange: (open: boolean) => void
   onCommit: (piece: LibraryPiece, fields: ShareFields) => void
@@ -236,7 +264,7 @@ export function ShareDialog({
     >
       <DialogBackdrop className="piano-share-backdrop" />
       <DialogContent className="piano-share" finalFocus={finalFocus}>
-        {piece && <ShareForm key={session} piece={piece} name={name} latest={latest} onCommit={onCommit} />}
+        {piece && <ShareForm key={session} piece={piece} handle={handle} latest={latest} onCommit={onCommit} />}
       </DialogContent>
     </Dialog>
   )

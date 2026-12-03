@@ -35,9 +35,10 @@ const setContent = (value: string): HTMLRewriterElementContentHandlers => ({
 
 /** „ChatGPT for @wiesson“, „by ChatGPT“, „for @wiesson“; ohne beides bleibt es bei der Marke. */
 function byline(piece: SharePiece): string {
-  if (piece.model && piece.author) return `${piece.model} for ${piece.author}`
+  const handle = piece.handle ? `@${piece.handle}` : ''
+  if (piece.model && handle) return `${piece.model} for ${handle}`
   if (piece.model) return `by ${piece.model}`
-  if (piece.author) return `for ${piece.author}`
+  if (handle) return `for ${handle}`
   return 'Piano Buddy'
 }
 
@@ -50,10 +51,10 @@ async function pianoPage(env: Env, url: URL): Promise<Response> {
   const origin = `https://${url.host}`
   const pageUrl = `${origin}/app/piano?s=${code}`
   const image = `${origin}${OG_PREFIX}${code}.jpg`
-  const forAuthor = piece.author ? ` for ${piece.author}` : ''
+  const forHandle = piece.handle ? ` for @${piece.handle}` : ''
   const title = `${piece.title} · ${byline(piece)}`
-  const description = `${piece.model ?? 'An AI'} composed this piece${forAuthor}: ${clockLabel(pieceSeconds(piece))} at ${piece.bpm} BPM. Tap to listen, then let your own AI play.`
-  const alt = `“${piece.title}”, a piano piece composed by ${piece.model ?? 'AI'}${forAuthor} on Piano Buddy`
+  const description = `${piece.model ?? 'An AI'} composed this piece${forHandle}: ${clockLabel(pieceSeconds(piece))} at ${piece.bpm} BPM. Tap to listen, then let your own AI play.`
+  const alt = `“${piece.title}”, a piano piece composed by ${piece.model ?? 'AI'}${forHandle} on Piano Buddy`
 
   const rewritten = new HTMLRewriter()
     .on('title', {

@@ -1,8 +1,8 @@
 export type ShareNote = { midi: number; beat: number; dur: number; velocity: number; hand?: 'L' | 'R' }
-/** `model`: die KI, die das Stück geschrieben hat; `author`: der Mensch dahinter (Name oder @handle). */
-export type SharePiece = { title: string; bpm: number; notes: ShareNote[]; model?: string; author?: string }
+/** `model`: die KI, die das Stück geschrieben hat; `handle`: der X-Handle des Menschen dahinter, ohne @. */
+export type SharePiece = { title: string; bpm: number; notes: ShareNote[]; model?: string; handle?: string }
 
-// Version 1: nur Titel und Noten. Version 2 hängt Modell und Autor an; geschrieben nur, wenn eins davon gesetzt ist.
+// Version 1: nur Titel und Noten. Version 2 hängt Modell und X-Handle an; geschrieben nur, wenn eins davon gesetzt ist.
 const VERSION = 1
 const VERSION_FIELDS = 2
 const TICKS = 48
@@ -30,9 +30,28 @@ export function cleanTitle(title: string): string {
   return cleanText(title, TITLE_CHARS)
 }
 
-/** Modell oder Autor: dieselben Regeln wie beim Titel, höchstens 40 Zeichen. */
+/** Modellname: dieselben Regeln wie beim Titel, höchstens 40 Zeichen. */
 export function cleanField(value: string | undefined): string {
   return typeof value === 'string' ? cleanText(value, FIELD_CHARS) : ''
+}
+
+const HANDLE = /^[A-Za-z0-9_]{1,15}$/
+
+/**
+ * Der X-Handle aus „@wiesson“, „wiesson“, „x.com/wiesson“ oder „https://twitter.com/wiesson/status/1“,
+ * ohne @. Alles andere (Klarnamen, andere Netzwerke) ergibt einen leeren Text.
+ */
+export function parseHandle(value: string | undefined): string {
+  if (typeof value !== 'string') return ''
+  const handle = value
+    .replace(BIDI, '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^(www\.|mobile\.)/i, '')
+    .replace(/^(x|twitter)\.com\//i, '')
+    .replace(/^@/, '')
+    .split(/[/?#]/)[0]
+  return HANDLE.test(handle) ? handle : ''
 }
 
 /** Fehlerarten des Codecs: Die Oberfläche übersetzt den Code, Agenten lesen die englische Meldung. */
@@ -125,11 +144,11 @@ export function encodePieceBytes(piece: SharePiece): Uint8Array {
   if (piece.notes.length < 1 || piece.notes.length > MAX_NOTES) throw new ShareError('count')
   const title = textBytes(cleanTitle(piece.title), TITLE_BYTES)
   const model = textBytes(cleanField(piece.model), FIELD_BYTES)
-  const author = textBytes(cleanField(piece.author), FIELD_BYTES)
-  const fields = model.length > 0 || author.length > 0
+  const handle = textBytes(parseHandle(piece.handle), FIELD_BYTES)
+  const fields = model.length > 0 || handle.length > 0
   const bpm = Math.max(20, Math.min(240, Math.round(piece.bpm)))
   const out: number[] = [fields ? VERSION_FIELDS : VERSION, bpm, title.length, ...title]
-  if (fields) out.push(model.length, ...model, author.length, ...author)
+  if (fields) out.push(model.length, ...model, handle.length, ...handle)
   pushVarint(out, piece.notes.length)
   const notes = piece.notes
     .map((n) => ({ ...n, tick: Math.round(Math.max(0, Math.min(MAX_BEAT, n.beat)) * TICKS) }))
@@ -183,7 +202,8 @@ export function decodePieceBytes(bytes: Uint8Array, untitled = 'Untitled'): Shar
   if (bpm < 20 || bpm > 240) throw new ShareError('invalid')
   const title = cleanTitle(text(TITLE_CHARS)) || untitled
   const model = version === VERSION_FIELDS ? cleanField(text(FIELD_CHARS)) : ''
-  const author = version === VERSION_FIELDS ? cleanField(text(FIELD_CHARS)) : ''
+  // Was kein X-Handle ist, fällt weg, statt den ganzen Link unbrauchbar zu machen
+  const handle = version === VERSION_FIELDS ? parseHandle(text(FIELD_CHARS)) : ''
   const count = varint()
   if (count < 1 || count > MAX_NOTES) throw new ShareError('invalid')
   const notes: ShareNote[] = []
@@ -202,7 +222,7 @@ export function decodePieceBytes(bytes: Uint8Array, untitled = 'Untitled'): Shar
     notes.push({ midi, beat: tick / TICKS, dur: dur / TICKS, velocity, ...(hand ? { hand } : {}) })
   }
   if (i !== bytes.length) throw new ShareError('invalid')
-  return { title, bpm, notes, ...(model ? { model } : {}), ...(author ? { author } : {}) }
+  return { title, bpm, notes, ...(model ? { model } : {}), ...(handle ? { handle } : {}) }
 }
 
 /** Sofort verfügbar, dafür länger: für Links, die nicht auf die Komprimierung warten können. */

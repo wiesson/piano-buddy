@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
@@ -9,15 +9,15 @@ import { Toggle } from '@ui-sdk/react/toggle'
 import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voice } from '@piano/core/audio/audio'
 import { t } from '@piano/core/i18n'
 import { isBlack } from '@piano/core/music/notes'
-import { ShareError, cleanField, decodePiece, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
+import { ShareError, cleanField, decodePiece, encodePiece, encodePieceRaw, parseHandle } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { AppBar } from '@piano/ui/shared/AppBar'
-import { BackIcon, MoreIcon } from '@piano/ui/shared/icons'
+import { BackIcon, MoreIcon, RestartIcon } from '@piano/ui/shared/icons'
 import { usePrefersLight } from '@piano/ui/shared/usePrefersLight'
 import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
-import { CopyIcon, PlayIcon, ShareIcon } from './pianoIcons'
+import { CopyIcon, PauseIcon, PlayIcon, ShareIcon } from './pianoIcons'
 import { findPiece, loadLibrary, saveLibrary, setPieceFields, titleKey, upsertPiece, type LibraryPiece } from './pieces'
 import { ShareDialog, shareUrl, type ShareFields } from './ShareDialog'
 import '../../styles/piano.css'
@@ -36,10 +36,19 @@ const CONCERT_KEY = 'piano.concert'
 const OLD_VOICE_KEY = 'piano.voice'
 const LAST_KEY = 'piano.last'
 const LOOP_KEY = 'piano.loop'
-const NAME_KEY = 'piano.shareName'
+const HANDLE_KEY = 'piano.xHandle'
 const LEAD_SEC = 0.12
 
 type Clock = { startMs: number; spb: number; total: number }
+
+type PrimaryKind = 'play' | 'pause' | 'resume' | 'again'
+
+const PRIMARY_FACES: { kind: PrimaryKind; label: string; icon: ReactElement }[] = [
+  { kind: 'play', label: t.piano.play, icon: <PlayIcon /> },
+  { kind: 'pause', label: t.piano.pause, icon: <PauseIcon /> },
+  { kind: 'resume', label: t.piano.resume, icon: <PlayIcon /> },
+  { kind: 'again', label: t.piano.again, icon: <RestartIcon /> },
+]
 
 function buildLayout(): KeyLayout {
   const whites: number[] = []
@@ -127,13 +136,13 @@ function isTextField(target: EventTarget | null): boolean {
 
 type CachedLink = { key: string; url: string }
 
-// Ein geteiltes Stück behält den Namen dessen, für den es geschrieben wurde; eigene Stücke tragen den eigenen.
-function authorOf(piece: LibraryPiece, shareName: string): string | undefined {
-  return (piece.imported ? cleanField(piece.author) : cleanField(shareName)) || undefined
+// Ein geteiltes Stück behält den Handle dessen, für den es geschrieben wurde; eigene Stücke tragen den eigenen.
+function handleOf(piece: LibraryPiece, ownHandle: string): string | undefined {
+  return (piece.imported ? parseHandle(piece.handle) : parseHandle(ownHandle)) || undefined
 }
 
-function linkKey(piece: LibraryPiece, author: string | undefined): string {
-  return JSON.stringify([piece.savedAt, piece.model ?? '', author ?? ''])
+function linkKey(piece: LibraryPiece, handle: string | undefined): string {
+  return JSON.stringify([piece.savedAt, piece.model ?? '', handle ?? ''])
 }
 
 function totalBeats(piece: NormalizedPiece): number {
@@ -169,7 +178,7 @@ export function PianoPage() {
   const [voice, setVoiceState] = useState<Voice>(initialVoice)
   const [notice, setNotice] = useState('')
   const [highlight, setHighlight] = useState<string | null>(null)
-  const [shareName, setShareName] = useState(() => readStored(NAME_KEY) ?? '')
+  const [ownHandle, setOwnHandle] = useState(() => parseHandle(readStored(HANDLE_KEY) ?? ''))
   const [share, setShare] = useState<{ id: string; session: number; open: boolean } | null>(null)
   const [listRef, fade] = useScrollFade(library.length)
   const [promptShown, setPromptShown] = useState(false)
@@ -182,7 +191,7 @@ export function PianoPage() {
   const heldRef = useRef<Map<number, () => void>>(new Map())
   const libraryRef = useRef(library)
   const linksRef = useRef(links)
-  const shareNameRef = useRef(shareName)
+  const ownHandleRef = useRef(ownHandle)
   const shareReturnRef = useRef<HTMLElement | null>(null)
   const noticeTimerRef = useRef(0)
   const currentRef = useRef<NormalizedPiece | null>(null)
@@ -194,7 +203,7 @@ export function PianoPage() {
   const lastTitleRef = useRef<string | null>(lastTitle)
   libraryRef.current = library
   linksRef.current = links
-  shareNameRef.current = shareName
+  ownHandleRef.current = ownHandle
   loopRef.current = loop
 
   const syncAudioState = useCallback(() => {
@@ -263,13 +272,13 @@ export function PianoPage() {
   useEffect(() => {
     let cancelled = false
     const wanted = library.map((p) => {
-      const author = authorOf(p, shareName)
-      return { piece: p, author, key: linkKey(p, author) }
+      const handle = handleOf(p, ownHandle)
+      return { piece: p, handle, key: linkKey(p, handle) }
     })
     const stale = wanted.filter((w) => linksRef.current.get(w.piece.id)?.key !== w.key)
     void Promise.allSettled(
-      stale.map(async ({ piece, author, key }) => {
-        const url = shareUrl(await encodePiece({ ...piece, author }))
+      stale.map(async ({ piece, handle, key }) => {
+        const url = shareUrl(await encodePiece({ ...piece, handle }))
         return [piece.id, { key, url }] as const
       }),
     ).then((results) => {
@@ -287,7 +296,7 @@ export function PianoPage() {
     return () => {
       cancelled = true
     }
-  }, [library, shareName])
+  }, [library, ownHandle])
 
   // Geteilter Link: ?s=… (oder der ältere Anker #s=…) wird ein Stück der eigenen Liste, die Adresse wird wieder kurz.
   useEffect(() => {
@@ -594,7 +603,7 @@ export function PianoPage() {
     [flash],
   )
 
-  const updatePiece = useCallback((id: string, fields: { model?: string; author?: string }) => {
+  const updatePiece = useCallback((id: string, fields: { model?: string; handle?: string }) => {
     const pieces = setPieceFields(libraryRef.current, id, fields)
     libraryRef.current = pieces
     setLibrary(pieces)
@@ -608,9 +617,9 @@ export function PianoPage() {
       let piece = target ? findPiece(libraryRef.current, target) : undefined
       if (!piece) return undefined
       if (model && model !== piece.model) piece = updatePiece(piece.id, { model }) ?? piece
-      const author = authorOf(piece, shareNameRef.current)
+      const handle = handleOf(piece, ownHandleRef.current)
       const cached = linksRef.current.get(piece.id)
-      return cached?.key === linkKey(piece, author) ? cached.url : shareUrl(encodePieceRaw({ ...piece, author }))
+      return cached?.key === linkKey(piece, handle) ? cached.url : shareUrl(encodePieceRaw({ ...piece, handle }))
     },
     [updatePiece],
   )
@@ -626,16 +635,16 @@ export function PianoPage() {
       const current = libraryRef.current.find((p) => p.id === piece.id)
       if (!current) return
       const model = fields.model === undefined ? undefined : cleanField(fields.model)
-      const name = fields.name === undefined ? undefined : cleanField(fields.name)
-      const changes: { model?: string; author?: string } = {}
+      const handle = fields.handle === undefined ? undefined : parseHandle(fields.handle)
+      const changes: { model?: string; handle?: string } = {}
       if (model !== undefined && model !== (current.model ?? '')) changes.model = model
-      if (current.imported && name !== undefined && name !== (current.author ?? '')) changes.author = name
+      if (current.imported && handle !== undefined && handle !== (current.handle ?? '')) changes.handle = handle
       if (Object.keys(changes).length > 0) updatePiece(current.id, changes)
-      if (current.imported || name === undefined) return
-      if (name !== cleanField(shareNameRef.current)) {
-        shareNameRef.current = name
-        setShareName(name)
-        writeStored(NAME_KEY, name)
+      if (current.imported || handle === undefined) return
+      if (handle !== ownHandleRef.current) {
+        ownHandleRef.current = handle
+        setOwnHandle(handle)
+        writeStored(HANDLE_KEY, handle)
       }
     },
     [updatePiece],
@@ -652,11 +661,13 @@ export function PianoPage() {
 
   const sharedPiece = share ? library.find((p) => p.id === share.id) : undefined
 
-  const primary = playing
-    ? { label: t.piano.pause, run: pause, disabled: false }
+  const primary: { kind: PrimaryKind; label: string; run: () => unknown; disabled: boolean } = playing
+    ? { kind: 'pause', label: t.piano.pause, run: pause, disabled: false }
     : paused
-      ? { label: t.piano.resume, run: resume, disabled: false }
-      : { label: sharedFresh ? t.piano.play : t.piano.again, run: replay, disabled: library.length === 0 }
+      ? { kind: 'resume', label: t.piano.resume, run: resume, disabled: false }
+      : sharedFresh
+        ? { kind: 'play', label: t.piano.play, run: replay, disabled: library.length === 0 }
+        : { kind: 'again', label: t.piano.again, run: replay, disabled: library.length === 0 }
   const hero = sharedFresh && !playing && !paused
 
   const pressPointer = useCallback(
@@ -749,9 +760,7 @@ export function PianoPage() {
             {playing || paused ? (
               <>
                 {paused ? t.piano.paused : `${bpm} BPM`} ·{' '}
-                <span className="piano-time">
-                  {clockLabel(Math.min(progress * length, Math.round(length)))} / {clockLabel(Math.round(length))}
-                </span>
+                {clockLabel(Math.min(progress * length, Math.round(length)))} / {clockLabel(Math.round(length))}
               </>
             ) : (
               summary || `${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)}`
@@ -770,8 +779,18 @@ export function PianoPage() {
               disabled={primary.disabled}
               onClick={() => void primary.run()}
             >
-              {hero && <PlayIcon />}
-              {primary.label}
+              {/* Alle Zustände liegen übereinander: Der Knopf ist so breit wie der längste, beim Wechsel springt nichts */}
+              {PRIMARY_FACES.map((face) => (
+                <span
+                  key={face.kind}
+                  className="piano-btn-face"
+                  data-active={face.kind === primary.kind || undefined}
+                  aria-hidden="true"
+                >
+                  {face.icon}
+                  {face.label}
+                </span>
+              ))}
             </Button>
             <Button className="piano-btn" aria-label={t.piano.stop} disabled={!playing && !paused} onClick={stop}>
               {t.piano.stop}
@@ -791,14 +810,16 @@ export function PianoPage() {
               <span aria-hidden="true">{t.piano.concert}</span>
             </label>
           </div>
-          {audioState !== 'running' && (
-            <button type="button" className="piano-unlock" onClick={enableAudio}>
-              {t.piano.soundOff}
-            </button>
-          )}
-          <p className="piano-notice" role="status">
-            {notice}
-          </p>
+          <div className="piano-aside">
+            {audioState !== 'running' && (
+              <button type="button" className="piano-unlock" onClick={enableAudio}>
+                {t.piano.soundOff}
+              </button>
+            )}
+            <p className="piano-notice" role="status">
+              {notice}
+            </p>
+          </div>
         </div>
 
         <section className="piano-library" aria-labelledby="piano-library-title">
@@ -885,7 +906,7 @@ export function PianoPage() {
         piece={sharedPiece}
         open={Boolean(share?.open && sharedPiece)}
         session={share?.session ?? 0}
-        name={shareName}
+        handle={ownHandle}
         finalFocus={() => shareReturnRef.current}
         onOpenChange={(open) => setShare((prev) => (prev ? { ...prev, open } : prev))}
         onCommit={commitShare}

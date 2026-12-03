@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { ShareError, decodePiece, decodePieceBytes, encodePiece, encodePieceBytes, type SharePiece } from './pianoShare'
+import {
+  ShareError,
+  decodePiece,
+  decodePieceBytes,
+  encodePiece,
+  encodePieceBytes,
+  parseHandle,
+  type SharePiece,
+} from './pianoShare'
 
 const piece: SharePiece = {
   title: 'Ereignishorizont – Größe',
@@ -120,26 +128,26 @@ describe('Stück teilen per Link', () => {
     expect(decodePieceBytes(new Uint8Array([1, 90, ok.length, ...ok, 1, 0, 60, 48, 80])).title).toHaveLength(80)
   })
 
-  it('schreibt ohne Modell und Autor weiter Version 1, Byte für Byte wie bisher', () => {
-    const bytes = encodePieceBytes({ ...piece, model: '  ', author: '' })
+  it('schreibt ohne Modell und Handle weiter Version 1, Byte für Byte wie bisher', () => {
+    const bytes = encodePieceBytes({ ...piece, model: '  ', handle: 'Arne Wiese' })
     expect(bytes[0]).toBe(1)
     expect(bytes).toEqual(encodePieceBytes(piece))
   })
 
-  it('öffnet einen Link der Version 1 ohne Modell und Autor', () => {
+  it('öffnet einen Link der Version 1 ohne Modell und Handle', () => {
     const v1 = new Uint8Array([1, 90, 4, 0x4c, 0x69, 0x65, 0x64, 1, 0, 60, 48, 80])
     const back = decodePieceBytes(v1)
     expect(back.title).toBe('Lied')
     expect(back).not.toHaveProperty('model')
-    expect(back).not.toHaveProperty('author')
+    expect(back).not.toHaveProperty('handle')
   })
 
-  it('trägt Modell und Autor in Version 2 hin und zurück, auch mit Umlauten', async () => {
-    const shared = { ...piece, model: 'Claude Sonnet 5.5', author: '@wiesson · Jürgen' }
+  it('trägt Modell und X-Handle in Version 2 hin und zurück, den Handle ohne @', async () => {
+    const shared = { ...piece, model: 'Claude Sonnet 5.5 · Größe', handle: '@wiesson' }
     const code = await encodePiece(shared)
     const back = await decodePiece(code)
-    expect(back.model).toBe('Claude Sonnet 5.5')
-    expect(back.author).toBe('@wiesson · Jürgen')
+    expect(back.model).toBe('Claude Sonnet 5.5 · Größe')
+    expect(back.handle).toBe('wiesson')
     expect(back.title).toBe(piece.title)
     expect(back.notes).toHaveLength(4)
     expect(encodePieceBytes(shared)[0]).toBe(2)
@@ -148,24 +156,50 @@ describe('Stück teilen per Link', () => {
   it('trägt auch nur ein Feld, das andere bleibt leer', async () => {
     const onlyModel = await decodePiece(await encodePiece({ ...piece, model: 'ChatGPT' }))
     expect(onlyModel.model).toBe('ChatGPT')
-    expect(onlyModel).not.toHaveProperty('author')
-    const onlyAuthor = await decodePiece(await encodePiece({ ...piece, author: '@arne' }))
-    expect(onlyAuthor.author).toBe('@arne')
-    expect(onlyAuthor).not.toHaveProperty('model')
+    expect(onlyModel).not.toHaveProperty('handle')
+    const onlyHandle = await decodePiece(await encodePiece({ ...piece, handle: 'arne_w' }))
+    expect(onlyHandle.handle).toBe('arne_w')
+    expect(onlyHandle).not.toHaveProperty('model')
   })
 
-  it('bereinigt Modell und Autor wie Titel und kürzt sie auf 40 Zeichen', async () => {
-    const back = await decodePiece(
-      await encodePiece({ ...piece, model: ' Chat\u202EGPT\n4 ', author: 'x'.repeat(39) + '🎹' + 'y' }),
-    )
-    expect(back.model).toBe('ChatGPT 4')
-    expect(back.author).toBe('x'.repeat(39) + '🎹')
+  it('bereinigt das Modell wie Titel und kürzt es auf 40 Zeichen', async () => {
+    const back = await decodePiece(await encodePiece({ ...piece, model: ' Chat\u202EGPT\n4 ' + 'x'.repeat(29) + '🎹y' }))
+    expect(back.model).toBe('ChatGPT 4 ' + 'x'.repeat(29) + '🎹')
+  })
+
+  it('liest den X-Handle aus den üblichen Schreibweisen und nur daraus', () => {
+    const valid = [
+      '@wiesson',
+      'wiesson',
+      ' x.com/wiesson ',
+      'https://x.com/wiesson',
+      'https://twitter.com/wiesson/status/1',
+      'www.x.com/wiesson?s=20',
+      'mobile.twitter.com/wiesson',
+      'wies\u202Eson',
+    ]
+    for (const input of valid) {
+      expect(parseHandle(input), input).toBe('wiesson')
+    }
+    expect(parseHandle('a_1')).toBe('a_1')
+    for (const input of ['Arne Wiese', 'linkedin.com/in/arne', '@@wiesson', 'x'.repeat(16), 'wie-sson', 'x.com', '', 'jürgen']) {
+      expect(parseHandle(input), input).toBe('')
+    }
+  })
+
+  it('lässt Freitext im Handle-Feld eines Links weg, statt den Link abzulehnen', () => {
+    const enc = (s: string) => [...new TextEncoder().encode(s)]
+    const v2 = new Uint8Array([2, 90, 4, ...enc('Lied'), 0, 10, ...enc('Arne Wiese'), 1, 0, 60, 48, 80])
+    const back = decodePieceBytes(v2)
+    expect(back).not.toHaveProperty('handle')
+    const older = new Uint8Array([2, 90, 4, ...enc('Lied'), 0, 8, ...enc('@wiesson'), 1, 0, 60, 48, 80])
+    expect(decodePieceBytes(older).handle).toBe('wiesson')
   })
 
   it('lehnt gebaute Links der Version 2 mit zu langem oder kaputtem Feld ab', () => {
     const enc = (s: string) => [...new TextEncoder().encode(s)]
-    const v2 = (model: number[], author: number[]) =>
-      new Uint8Array([2, 90, 4, ...enc('Lied'), model.length, ...model, author.length, ...author, 1, 0, 60, 48, 80])
+    const v2 = (model: number[], handle: number[]) =>
+      new Uint8Array([2, 90, 4, ...enc('Lied'), model.length, ...model, handle.length, ...handle, 1, 0, 60, 48, 80])
     expect(decodePieceBytes(v2(enc('m'.repeat(40)), enc('@a'))).model).toHaveLength(40)
     expect(() => decodePieceBytes(v2(enc('m'.repeat(41)), []))).toThrow(expect.objectContaining({ code: 'invalid' }))
     expect(() => decodePieceBytes(v2([], [0x41, 0xc3]))).toThrow(expect.objectContaining({ code: 'invalid' }))

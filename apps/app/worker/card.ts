@@ -54,10 +54,10 @@ export function litKeys(piece: SharePiece): Map<number, 'L' | 'R'> {
 }
 
 // Mit Namenszeile darunter bleibt dem Titel etwas weniger Höhe
-function titleSize(title: string, withAuthor = false): number {
+function titleSize(title: string, withHandle = false): number {
   const n = Array.from(title).length
   const size = n <= 14 ? 104 : n <= 24 ? 88 : n <= 36 ? 72 : n <= 56 ? 60 : 52
-  return withAuthor ? Math.round(size * 0.86) : size
+  return withHandle ? Math.round(size * 0.86) : size
 }
 
 const esc = (s: string) =>
@@ -102,8 +102,8 @@ export function cardHtml(piece: SharePiece): string {
     <div style="display:flex;font-size:18px;padding:7px 16px;border-radius:999px;background:${C.bg2};color:${C.fg}">Composed by ${esc(piece.model ?? 'AI')}</div>
   </div>
   <div style="position:absolute;left:72px;top:122px;width:1056px;height:220px;display:flex;flex-direction:column;justify-content:center;gap:16px">
-    <div style="font-family:'Geist Serif';font-size:${titleSize(piece.title, Boolean(piece.author))}px;line-height:1.05;letter-spacing:-0.02em">${esc(piece.title)}</div>
-    ${piece.author ? `<div style="font-family:'Geist Mono';font-size:26px;color:${C.dim}">for ${esc(piece.author)}</div>` : ''}
+    <div style="font-family:'Geist Serif';font-size:${titleSize(piece.title, Boolean(piece.handle))}px;line-height:1.05;letter-spacing:-0.02em">${esc(piece.title)}</div>
+    ${piece.handle ? `<div style="font-family:'Geist Mono';font-size:26px;color:${C.dim}">for @${esc(piece.handle)}</div>` : ''}
   </div>
   <div style="position:absolute;left:74px;top:356px;display:flex;gap:18px;font-family:'Geist Mono';font-size:23px;color:${C.dim}">
     <div>${esc(facts)}</div><div style="color:${C.gold}">▶ Tap to listen</div>
