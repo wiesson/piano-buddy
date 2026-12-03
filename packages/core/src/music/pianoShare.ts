@@ -11,8 +11,29 @@ const MAX_RAW = 16_384
 const HAND_BIT = 0x80
 const TITLE_BYTES = 255
 
+/** Fehlerarten des Codecs: Die Oberfläche übersetzt den Code, Agenten lesen die englische Meldung. */
+export type ShareErrorCode = 'invalid' | 'truncated' | 'version' | 'unsupported' | 'range' | 'count'
+
+const ERROR_TEXT: Record<ShareErrorCode, string> = {
+  invalid: 'Invalid link',
+  truncated: 'Link is cut off',
+  version: 'Unknown link version',
+  unsupported: 'This browser cannot open the link',
+  range: 'Value out of range',
+  count: `A piece needs 1 to ${MAX_NOTES} notes`,
+}
+
+export class ShareError extends Error {
+  readonly code: ShareErrorCode
+  constructor(code: ShareErrorCode) {
+    super(ERROR_TEXT[code])
+    this.name = 'ShareError'
+    this.code = code
+  }
+}
+
 function pushVarint(out: number[], n: number) {
-  if (!Number.isFinite(n) || n < 0 || n > 0xffffffff) throw new Error('Wert außerhalb des Bereichs')
+  if (!Number.isFinite(n) || n < 0 || n > 0xffffffff) throw new ShareError('range')
   let v = Math.floor(n)
   while (v >= 0x80) {
     out.push((v & 0x7f) | 0x80)
@@ -28,7 +49,7 @@ function toBase64Url(bytes: Uint8Array): string {
 }
 
 function fromBase64Url(text: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new Error('Ungültiger Link')
+  if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new ShareError('invalid')
   const b64 = text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4)
   const s = atob(b64)
   const out = new Uint8Array(s.length)
@@ -52,7 +73,7 @@ async function decompress(bytes: Uint8Array): Promise<Uint8Array> {
     size += value.length
     if (size > MAX_RAW) {
       await reader.cancel()
-      throw new Error('Ungültiger Link')
+      throw new ShareError('invalid')
     }
     chunks.push(value)
   }
@@ -77,7 +98,7 @@ function titleBytes(title: string): Uint8Array {
 }
 
 export function encodePieceBytes(piece: SharePiece): Uint8Array {
-  if (piece.notes.length < 1 || piece.notes.length > MAX_NOTES) throw new Error(`1 bis ${MAX_NOTES} Noten`)
+  if (piece.notes.length < 1 || piece.notes.length > MAX_NOTES) throw new ShareError('count')
   const title = titleBytes(piece.title)
   const out: number[] = [VERSION, Math.max(20, Math.min(240, Math.round(piece.bpm))), title.length, ...title]
   pushVarint(out, piece.notes.length)
@@ -95,10 +116,11 @@ export function encodePieceBytes(piece: SharePiece): Uint8Array {
   return new Uint8Array(out)
 }
 
-export function decodePieceBytes(bytes: Uint8Array): SharePiece {
+/** `untitled` ersetzt einen leeren Titel, in der Sprache der Oberfläche. */
+export function decodePieceBytes(bytes: Uint8Array, untitled = 'Untitled'): SharePiece {
   let i = 0
   const byte = () => {
-    if (i >= bytes.length) throw new Error('Link ist abgeschnitten')
+    if (i >= bytes.length) throw new ShareError('truncated')
     return bytes[i++]
   }
   const varint = () => {
@@ -110,17 +132,17 @@ export function decodePieceBytes(bytes: Uint8Array): SharePiece {
       if (b < 0x80) return v
       scale *= 128
     }
-    throw new Error('Ungültiger Link')
+    throw new ShareError('invalid')
   }
-  if (byte() !== VERSION) throw new Error('Unbekannte Link-Version')
+  if (byte() !== VERSION) throw new ShareError('version')
   const bpm = byte()
-  if (bpm < 20 || bpm > 240) throw new Error('Ungültiges Tempo')
+  if (bpm < 20 || bpm > 240) throw new ShareError('invalid')
   const titleLen = byte()
-  if (i + titleLen > bytes.length) throw new Error('Link ist abgeschnitten')
-  const title = new TextDecoder().decode(bytes.subarray(i, i + titleLen)).trim() || 'Ohne Titel'
+  if (i + titleLen > bytes.length) throw new ShareError('truncated')
+  const title = new TextDecoder().decode(bytes.subarray(i, i + titleLen)).trim() || untitled
   i += titleLen
   const count = varint()
-  if (count < 1 || count > MAX_NOTES) throw new Error('Ungültige Notenzahl')
+  if (count < 1 || count > MAX_NOTES) throw new ShareError('invalid')
   const notes: ShareNote[] = []
   let tick = 0
   for (let k = 0; k < count; k++) {
@@ -131,12 +153,12 @@ export function decodePieceBytes(bytes: Uint8Array): SharePiece {
     const midi = pitch & 0x7f
     const velocity = vel & 0x7f
     if (midi < 21 || midi > 108 || velocity < 1 || dur < 1 || dur > MAX_DUR * TICKS || tick > MAX_BEAT * TICKS) {
-      throw new Error('Ungültige Note')
+      throw new ShareError('invalid')
     }
     const hand = pitch & HAND_BIT ? 'L' : vel & HAND_BIT ? 'R' : undefined
     notes.push({ midi, beat: tick / TICKS, dur: dur / TICKS, velocity, ...(hand ? { hand } : {}) })
   }
-  if (i !== bytes.length) throw new Error('Ungültiger Link')
+  if (i !== bytes.length) throw new ShareError('invalid')
   return { title: title.slice(0, 80), bpm, notes }
 }
 
@@ -152,20 +174,19 @@ export async function encodePiece(piece: SharePiece): Promise<string> {
   return `z${toBase64Url(await compress(raw))}`
 }
 
-export async function decodePiece(code: string): Promise<SharePiece> {
-  if (code.length < 2 || code.length > MAX_CODE) throw new Error('Ungültiger Link')
-  const kind = code[0]
-  const body = fromBase64Url(code.slice(1))
-  if (kind === 'r') return decodePieceBytes(body)
-  if (kind === 'z') {
-    if (typeof DecompressionStream === 'undefined') throw new Error('Dieser Browser kann den Link nicht öffnen')
-    let raw: Uint8Array
-    try {
-      raw = await decompress(body)
-    } catch {
-      throw new Error('Ungültiger Link')
+export async function decodePiece(code: string, untitled = 'Untitled'): Promise<SharePiece> {
+  try {
+    if (code.length < 2 || code.length > MAX_CODE) throw new ShareError('invalid')
+    const kind = code[0]
+    const body = fromBase64Url(code.slice(1))
+    if (kind === 'r') return decodePieceBytes(body, untitled)
+    if (kind === 'z') {
+      if (typeof DecompressionStream === 'undefined') throw new ShareError('unsupported')
+      return decodePieceBytes(await decompress(body), untitled)
     }
-    return decodePieceBytes(raw)
+    throw new ShareError('invalid')
+  } catch (err) {
+    // atob und DecompressionStream werfen eigene Fehler: nach außen gibt es nur Codes
+    throw err instanceof ShareError ? err : new ShareError('invalid')
   }
-  throw new Error('Ungültiger Link')
 }

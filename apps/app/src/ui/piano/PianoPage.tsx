@@ -8,7 +8,7 @@ import { Toggle } from '@ui-sdk/react/toggle'
 import { audioContext, getPiano, holdNote, playNote, setVoice, stopAll, type Voice } from '@piano/core/audio/audio'
 import { t } from '@piano/core/i18n'
 import { isBlack } from '@piano/core/music/notes'
-import { decodePiece, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
+import { ShareError, decodePiece, encodePiece, encodePieceRaw } from '@piano/core/music/pianoShare'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
 import { AppBar } from '@piano/ui/shared/AppBar'
 import { BackIcon } from '@piano/ui/shared/icons'
@@ -181,14 +181,12 @@ export function PianoPage() {
     void getPiano().load.catch(() => {})
   }, [voice])
 
-  // Üben und Website hören den trockenen Flügel: beim Verlassen zurückstellen.
   useEffect(() => {
     try {
       localStorage.removeItem(OLD_VOICE_KEY)
     } catch {
       // egal
     }
-    return () => setVoice('grand')
   }, [])
 
   useEffect(() => writeStored(LOOP_KEY, loop ? '1' : '0'), [loop])
@@ -247,7 +245,7 @@ export function PianoPage() {
       const match = /^#s=([A-Za-z0-9_-]+)$/.exec(window.location.hash)
       if (!match) return
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
-      decodePiece(match[1]).then(
+      decodePiece(match[1], t.piano.untitled).then(
         (piece) => {
           const { pieces } = upsertPiece(libraryRef.current, piece)
           libraryRef.current = pieces
@@ -256,12 +254,12 @@ export function PianoPage() {
           setTitle(piece.title)
           setBpm(piece.bpm)
           setLength(lengthSec(piece))
-          setSummary(`Geteilt · ${lengthLabel(piece)} · zum Hören auf Abspielen tippen`)
+          setSummary(t.piano.sharedMeta(lengthLabel(piece)))
           lastTitleRef.current = piece.title
           setLastTitle(piece.title)
-          setLastPlayed(`Geteilt · ${lengthLabel(piece)} · zum Hören auf Abspielen tippen`)
+          setLastPlayed(`Shared via link · ${lengthLabel(piece)} · not played yet`)
         },
-        (err: unknown) => flash(err instanceof Error ? err.message : 'Link ließ sich nicht öffnen'),
+        (err: unknown) => flash(t.piano.linkError[err instanceof ShareError ? err.code : 'invalid']),
       )
     }
     open()
@@ -462,7 +460,7 @@ export function PianoPage() {
       setTitle(piece.title)
       setBpm(piece.bpm)
       setLength(lengthSec(piece))
-      setSummary(`${lengthLabel(piece)} · ${piece.bpm} BPM · ${piece.notes.length} Noten`)
+      setSummary(t.piano.pieceMeta(lengthLabel(piece), piece.bpm, piece.notes.length))
       setHighlight(titleKey(piece.title))
       lastTitleRef.current = piece.title
       setLastTitle(piece.title)
@@ -538,7 +536,7 @@ export function PianoPage() {
       const pieces = libraryRef.current.filter((p) => p.id !== piece.id)
       libraryRef.current = pieces
       setLibrary(pieces)
-      flash(`„${piece.title}“ gelöscht`)
+      flash(t.piano.removed(piece.title))
       return true
     },
     [flash],
@@ -559,7 +557,7 @@ export function PianoPage() {
       const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> }
       if (nav.share && window.matchMedia('(pointer: coarse)').matches) {
         try {
-          await nav.share({ title: piece.title, text: `${piece.title} auf Piano Buddy`, url })
+          await nav.share({ title: piece.title, text: t.piano.shareText(piece.title), url })
           return
         } catch (err) {
           if (err instanceof DOMException && err.name === 'AbortError') return
@@ -568,7 +566,7 @@ export function PianoPage() {
       try {
         await navigator.clipboard.writeText(url)
         setShownLink(null)
-        flash(`Link zu „${piece.title}“ kopiert`)
+        flash(t.piano.copied(piece.title))
       } catch {
         setShownLink({ id: piece.id, url })
       }
@@ -582,10 +580,10 @@ export function PianoPage() {
   }, [handlePlayPiece, lastTitle])
 
   const primary = playing
-    ? { label: 'Pause', run: pause, disabled: false }
+    ? { label: t.piano.pause, run: pause, disabled: false }
     : paused
-      ? { label: 'Weiter', run: resume, disabled: false }
-      : { label: 'Nochmal', run: replay, disabled: library.length === 0 }
+      ? { label: t.piano.resume, run: resume, disabled: false }
+      : { label: t.piano.again, run: replay, disabled: library.length === 0 }
 
   const pressPointer = useCallback(
     (midi: number) => {
@@ -633,13 +631,13 @@ export function PianoPage() {
       <main className="piano-stage">
         <div className="piano-status">
           <span className={`piano-badge${webmcp ? ' ready' : ''}`}>
-            {webmcp ? 'WebMCP bereit' : 'UI SDK bereit'}
+            {t.piano.badge(webmcp)}
           </span>
-          <h2 className="piano-title" aria-live="polite">{title || 'Bereit für ein Stück'}</h2>
+          <h2 className="piano-title" aria-live="polite">{title || t.piano.ready}</h2>
           <p className="piano-meta">
             {playing || paused ? (
               <>
-                {paused ? 'Pausiert' : `${bpm} BPM`} ·{' '}
+                {paused ? t.piano.paused : `${bpm} BPM`} ·{' '}
                 <span className="piano-time">
                   {clockLabel(Math.min(progress * length, Math.round(length)))} / {clockLabel(Math.round(length))}
                 </span>
@@ -649,7 +647,7 @@ export function PianoPage() {
             )}
           </p>
           <p className="piano-live" aria-hidden="true">
-            {playing ? '' : activeLabels || (paused ? 'Leertaste: weiter' : '')}
+            {playing ? '' : activeLabels || (paused ? t.piano.resumeHint : '')}
           </p>
           <div className="piano-progress" aria-hidden="true">
             <span className="piano-progress-fill" style={{ transform: `scaleX(${playing || paused ? progress : 0})` }} />
@@ -663,27 +661,27 @@ export function PianoPage() {
             >
               {primary.label}
             </Button>
-            <Button className="piano-btn" aria-label="Stop" disabled={!playing && !paused} onClick={stop}>
-              Stop
+            <Button className="piano-btn" aria-label={t.piano.stop} disabled={!playing && !paused} onClick={stop}>
+              {t.piano.stop}
             </Button>
-            <Toggle className="piano-btn piano-loop" aria-label="Endlos" pressed={loop} onPressedChange={setLoop}>
-              Endlos
+            <Toggle className="piano-btn piano-loop" aria-label={t.piano.loop} pressed={loop} onPressedChange={setLoop}>
+              {t.piano.loop}
             </Toggle>
             <label className="piano-concert">
               <Switch
                 className="piano-switch"
-                aria-label="Konzert"
+                aria-label={t.piano.concert}
                 checked={voice === 'deep'}
                 onCheckedChange={(on) => changeVoice(on ? 'deep' : 'stage')}
               >
                 <SwitchThumb className="piano-switch-thumb" />
               </Switch>
-              <span aria-hidden="true">Konzert</span>
+              <span aria-hidden="true">{t.piano.concert}</span>
             </label>
           </div>
           {audioState !== 'running' && (
             <button type="button" className="piano-unlock" onClick={enableAudio}>
-              Ton ist aus · einmal tippen
+              {t.piano.soundOff}
             </button>
           )}
           <p className="piano-notice" role="status">
@@ -694,7 +692,7 @@ export function PianoPage() {
         {library.length > 0 && (
           <section className="piano-library" aria-labelledby="piano-library-title">
             <h3 id="piano-library-title" className="piano-library-title">
-              Stücke
+              {t.piano.pieces}
             </h3>
             <ul className="piano-library-list">
               {library.map((piece) => {
@@ -704,30 +702,30 @@ export function PianoPage() {
                     <div className="piano-piece-text">
                       <span className="piano-piece-title">{piece.title}</span>
                       <span className="piano-piece-meta">
-                        {lengthLabel(piece)} · {piece.bpm} BPM · {piece.notes.length} Noten
+                        {t.piano.pieceMeta(lengthLabel(piece), piece.bpm, piece.notes.length)}
                       </span>
                     </div>
                     <div className="piano-piece-actions">
                       <Button
                         className="piano-btn piano-btn-sm"
-                        aria-label={`Abspielen ${piece.title}`}
+                        aria-label={t.piano.playLabel(piece.title)}
                         onClick={() => handlePlayPiece(piece)}
                       >
-                        Abspielen
+                        {t.piano.play}
                       </Button>
                       <Button
                         className="piano-btn piano-btn-sm"
-                        aria-label={`Teilen ${piece.title}`}
+                        aria-label={t.piano.shareLabel(piece.title)}
                         onClick={() => void sharePiece(piece)}
                       >
-                        Teilen
+                        {t.piano.share}
                       </Button>
                       <Button
                         className="piano-btn piano-btn-sm piano-btn-quiet"
-                        aria-label={`Löschen ${piece.title}`}
+                        aria-label={t.piano.removeLabel(piece.title)}
                         onClick={() => deletePiece(piece.title)}
                       >
-                        Löschen
+                        {t.piano.remove}
                       </Button>
                     </div>
                     {shownLink?.id === piece.id && (
@@ -735,7 +733,7 @@ export function PianoPage() {
                         className="piano-link"
                         readOnly
                         value={shownLink.url}
-                        aria-label={`Link zu ${piece.title}`}
+                        aria-label={t.piano.linkLabel(piece.title)}
                         autoFocus
                         onFocus={(e) => e.currentTarget.select()}
                       />

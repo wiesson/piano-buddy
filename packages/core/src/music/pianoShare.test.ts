@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodePiece, decodePieceBytes, encodePiece, encodePieceBytes, type SharePiece } from './pianoShare'
+import { ShareError, decodePiece, decodePieceBytes, encodePiece, encodePieceBytes, type SharePiece } from './pianoShare'
 
 const piece: SharePiece = {
   title: 'Ereignishorizont – Größe',
@@ -58,11 +58,16 @@ describe('Stück teilen per Link', () => {
     for (const b of bomb) s += String.fromCharCode(b)
     const code = `z${btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`
     expect(code.length).toBeLessThan(16_384)
-    await expect(decodePiece(code)).rejects.toThrow('Ungültiger Link')
+    await expect(decodePiece(code)).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('lehnt zu lange Links ab, bevor es dekodiert', async () => {
-    await expect(decodePiece(`z${'A'.repeat(20_000)}`)).rejects.toThrow()
+    await expect(decodePiece(`z${'A'.repeat(20_000)}`)).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('meldet jeden Fehler beim Öffnen als Code, auch die des Browsers', async () => {
+    await expect(decodePiece('zA')).rejects.toBeInstanceOf(ShareError)
+    await expect(decodePiece('rAAAAA')).rejects.toBeInstanceOf(ShareError)
   })
 
   it('hängt nicht bei absurden Taktzahlen und liefert nur dekodierbare Links', async () => {
@@ -77,7 +82,7 @@ describe('Stück teilen per Link', () => {
   })
 
   it('gibt leeren Titeln einen Namen und kürzt lange Titel an Zeichengrenzen', async () => {
-    const blank = await decodePiece(await encodePiece({ ...piece, title: '   ' }))
+    const blank = await decodePiece(await encodePiece({ ...piece, title: '   ' }), 'Ohne Titel')
     expect(blank.title).toBe('Ohne Titel')
     const long = await decodePiece(await encodePiece({ ...piece, title: '🎹'.repeat(120) }))
     expect(long.title).not.toContain('�')
