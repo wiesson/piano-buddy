@@ -8,13 +8,15 @@
     { "pattern": "piano.wiesson.dev/app*", "zone_name": "wiesson.dev" }
   ],
   "workers_dev": false,
-  // Der Worker läuft nur für geteilte Stücke (eigene Metatags) und ihre Vorschaubilder, alles andere sind Dateien.
+  // Der Worker läuft nur für geteilte Stücke (eigene Metatags), ihre Vorschaubilder und das Tor zum
+  // Song des Monats (/app/api/*), alles andere sind Dateien. Geheimnisse: HITS_SECRET, HITS_IP_SALT.
   "main": "worker/index.ts",
+  "vars": { "CONVEX_URL": "https://confident-starfish-761.eu-west-1.convex.cloud" },
   "rules": [{ "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/app/piano", "/app/og/*"]
+    "run_worker_first": ["/app/piano", "/app/s/*", "/app/og/*", "/app/api/*"]
   }
 }

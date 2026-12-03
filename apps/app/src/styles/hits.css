@@ -1,0 +1,366 @@
+/* Song des Monats: dieselbe Bühne wie /app/piano, nur ohne Klaviatur unten. */
+.hits-page {
+  grid-template-rows: auto 1fr;
+}
+
+.hits-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px max(16px, var(--sar)) calc(32px + var(--sab)) max(16px, var(--sal));
+}
+
+.hits-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  width: min(560px, 100%);
+}
+
+.hits-head .piano-title {
+  margin: 0;
+}
+
+.hits-intro {
+  margin: 2px 0 0;
+  max-width: 34em;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+
+.hits-rules {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--fg-dim);
+  text-wrap: balance;
+}
+
+.hits-tabs {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+}
+
+.hits-tablist {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  align-self: center;
+}
+
+.hits-tab {
+  position: relative;
+  z-index: 1;
+  min-height: 32px;
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--fg-dim);
+  transition: color 160ms ease;
+}
+
+.hits-tab[data-selected] {
+  color: var(--fg);
+}
+
+.hits-tab:focus-visible {
+  outline: 2px solid var(--hand-r);
+  outline-offset: 2px;
+}
+
+.hits-indicator {
+  position: absolute;
+  left: var(--active-tab-left);
+  top: var(--active-tab-top);
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  border-radius: 999px;
+  background: var(--bg-3);
+  transition: left 220ms cubic-bezier(0.3, 0.7, 0.2, 1), width 220ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.hits-indicator:not([data-visible]) {
+  opacity: 0;
+}
+
+.hits-panel {
+  margin-top: 14px;
+}
+
+.hits-panel:not([data-selected]) {
+  display: none;
+}
+
+.hits-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--bg-3);
+}
+
+.hits-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 62px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--bg-3);
+}
+
+.hits-rank {
+  flex: none;
+  width: 26px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--fg-dim);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hits-row:first-child .hits-rank {
+  color: var(--hand-r);
+}
+
+.hits-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hits-title {
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.2;
+  color: var(--fg);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.hits-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--bg-3);
+}
+
+.hits-row.is-playing .hits-title {
+  color: var(--hand-r);
+}
+
+.hits-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+
+.hits-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.hits-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-dim);
+  text-decoration: none;
+}
+
+.hits-handle:hover {
+  color: var(--fg);
+}
+
+.hits-avatar {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  object-fit: cover;
+}
+
+.hits-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.hits-progress {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+.hits-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--hand-r);
+  transform-origin: left center;
+}
+
+.hits-vote {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 64px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  justify-content: center;
+  transition: background 120ms ease, color 120ms ease, transform 80ms ease;
+}
+
+.hits-vote:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+
+.hits-vote:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.hits-vote:disabled:not(.is-voted) {
+  opacity: 0.55;
+}
+
+.hits-vote.is-voted {
+  background: color-mix(in srgb, var(--hand-r) 22%, var(--bg-2));
+  color: var(--hand-r);
+}
+
+.hits-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.hits-total {
+  flex: none;
+  padding-right: 8px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hits-empty {
+  margin: 18px 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--fg-dim);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.hits-cta {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.hits-archive {
+  width: min(560px, 100%);
+}
+
+.hits-archive ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--bg-3);
+}
+
+.hits-archive li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--bg-3);
+  font-size: 14.5px;
+}
+
+.hits-archive a {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.hits-archive a[aria-current] {
+  color: var(--hand-r);
+}
+
+.hits-archive span {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.hits-offline {
+  margin: 40px 16px;
+  text-align: center;
+  color: var(--fg-dim);
+}
+
+/* Abzeichen oben rechts auf /app/piano: der aktuelle Erste */
+.hits-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(46vw, 240px);
+  min-height: 32px;
+  padding: 4px 12px 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 120ms ease;
+}
+
+.hits-badge:hover {
+  background: var(--bg-3);
+}
+
+.hits-badge-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--hand-r);
+}
+
+.hits-badge-top {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--serif);
+  font-weight: 400;
+  color: var(--fg-dim);
+}
+
+@media (max-width: 420px) {
+  .hits-badge-top {
+    display: none;
+  }
+}

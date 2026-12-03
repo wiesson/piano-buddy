@@ -14,8 +14,10 @@ import { Route as CalibrateRouteImport } from './routes/calibrate'
 import { Route as PianoRouteImport } from './routes/piano'
 import { Route as PopRouteImport } from './routes/pop'
 import { Route as SinkRouteImport } from './routes/sink'
+import { Route as PianoHitsRouteImport } from './routes/piano_.hits'
 import { Route as PiecePieceIdRouteImport } from './routes/piece.$pieceId'
 import { Route as PlayLessonIdRouteImport } from './routes/play.$lessonId'
+import { Route as SIdRouteImport } from './routes/s.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -42,6 +44,11 @@ const SinkRoute = SinkRouteImport.update({
   path: '/sink',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PianoHitsRoute = PianoHitsRouteImport.update({
+  id: '/piano_/hits',
+  path: '/piano/hits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PiecePieceIdRoute = PiecePieceIdRouteImport.update({
   id: '/piece/$pieceId',
   path: '/piece/$pieceId',
@@ -52,6 +59,11 @@ const PlayLessonIdRoute = PlayLessonIdRouteImport.update({
   path: '/play/$lessonId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SIdRoute = SIdRouteImport.update({
+  id: '/s/$id',
+  path: '/s/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -59,8 +71,10 @@ export interface FileRoutesByFullPath {
   '/piano': typeof PianoRoute
   '/pop': typeof PopRoute
   '/sink': typeof SinkRoute
+  '/piano/hits': typeof PianoHitsRoute
   '/piece/$pieceId': typeof PiecePieceIdRoute
   '/play/$lessonId': typeof PlayLessonIdRoute
+  '/s/$id': typeof SIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -68,8 +82,10 @@ export interface FileRoutesByTo {
   '/piano': typeof PianoRoute
   '/pop': typeof PopRoute
   '/sink': typeof SinkRoute
+  '/piano/hits': typeof PianoHitsRoute
   '/piece/$pieceId': typeof PiecePieceIdRoute
   '/play/$lessonId': typeof PlayLessonIdRoute
+  '/s/$id': typeof SIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -78,8 +94,10 @@ export interface FileRoutesById {
   '/piano': typeof PianoRoute
   '/pop': typeof PopRoute
   '/sink': typeof SinkRoute
+  '/piano_/hits': typeof PianoHitsRoute
   '/piece/$pieceId': typeof PiecePieceIdRoute
   '/play/$lessonId': typeof PlayLessonIdRoute
+  '/s/$id': typeof SIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -89,8 +107,10 @@ export interface FileRouteTypes {
     | '/piano'
     | '/pop'
     | '/sink'
+    | '/piano/hits'
     | '/piece/$pieceId'
     | '/play/$lessonId'
+    | '/s/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -98,8 +118,10 @@ export interface FileRouteTypes {
     | '/piano'
     | '/pop'
     | '/sink'
+    | '/piano/hits'
     | '/piece/$pieceId'
     | '/play/$lessonId'
+    | '/s/$id'
   id:
     | '__root__'
     | '/'
@@ -107,8 +129,10 @@ export interface FileRouteTypes {
     | '/piano'
     | '/pop'
     | '/sink'
+    | '/piano_/hits'
     | '/piece/$pieceId'
     | '/play/$lessonId'
+    | '/s/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -117,8 +141,10 @@ export interface RootRouteChildren {
   PianoRoute: typeof PianoRoute
   PopRoute: typeof PopRoute
   SinkRoute: typeof SinkRoute
+  PianoHitsRoute: typeof PianoHitsRoute
   PiecePieceIdRoute: typeof PiecePieceIdRoute
   PlayLessonIdRoute: typeof PlayLessonIdRoute
+  SIdRoute: typeof SIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -158,6 +184,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SinkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/piano_/hits': {
+      id: '/piano_/hits'
+      path: '/piano/hits'
+      fullPath: '/piano/hits'
+      preLoaderRoute: typeof PianoHitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/piece/$pieceId': {
       id: '/piece/$pieceId'
       path: '/piece/$pieceId'
@@ -172,6 +205,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlayLessonIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/s/$id': {
+      id: '/s/$id'
+      path: '/s/$id'
+      fullPath: '/s/$id'
+      preLoaderRoute: typeof SIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -181,8 +221,10 @@ const rootRouteChildren: RootRouteChildren = {
   PianoRoute: PianoRoute,
   PopRoute: PopRoute,
   SinkRoute: SinkRoute,
+  PianoHitsRoute: PianoHitsRoute,
   PiecePieceIdRoute: PiecePieceIdRoute,
   PlayLessonIdRoute: PlayLessonIdRoute,
+  SIdRoute: SIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

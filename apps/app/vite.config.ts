@@ -7,6 +7,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
 import { pianoHtml } from './scripts/pianoPage'
+import { hitsDev } from './scripts/hitsDev'
 
 /**
  * Die App läuft im Web unter pianobuddy.fyi/app (eigener Worker auf der Route /app*, gleiche
@@ -42,6 +43,7 @@ export default defineConfig({
     tanstackRouter({ target: 'react', autoCodeSplitting: true }),
     react(),
     lan && basicSsl(),
+    !cap && hitsDev(),
     !cap &&
       VitePWA({
         registerType: 'autoUpdate',

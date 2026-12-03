@@ -1,0 +1,83 @@
+import { deviceHash } from '@piano/core/music/hits'
+import { t } from '@piano/core/i18n'
+import { store } from '@piano/core/sync/store'
+
+/**
+ * Teilen, einreichen und +1 laufen über das Tor im App-Worker (/app/api/*). In der iOS-App (capacitor://)
+ * gibt es das Tor nicht: Dort bleibt es beim langen Link, und einreichen geht nur im Web.
+ */
+export const hitsAvailable = () =>
+  typeof window !== 'undefined' && window.location.protocol.startsWith('http') && Boolean(import.meta.env.VITE_CONVEX_URL)
+
+let hashed: { token: string; hash: Promise<string> } | undefined
+/** Hash des Geräteschlüssels, wie ihn Worker und Convex sehen */
+export function myDevice(): Promise<string> {
+  const token = store.device().token
+  if (hashed?.token !== token) hashed = { token, hash: deviceHash(token) }
+  return hashed.hash
+}
+
+export type HitsFailure = 'rate' | 'duplicate' | 'hidden' | 'closed' | 'unknown' | 'offline' | 'invalid'
+
+async function post<T>(action: string, body: Record<string, unknown>, timeoutMs = 6000): Promise<T | { ok: false; reason: HitsFailure }> {
+  if (!hitsAvailable()) return { ok: false, reason: 'offline' }
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}api/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, device: await myDevice() }),
+      signal: controller.signal,
+    })
+    if (res.status === 400) return { ok: false, reason: 'invalid' }
+    if (!res.ok) return { ok: false, reason: 'offline' }
+    return (await res.json()) as T
+  } catch {
+    return { ok: false, reason: 'offline' }
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+export function shortUrl(id: string): string {
+  return `${window.location.origin}${import.meta.env.BASE_URL}s/${id}`
+}
+
+/** Kurzlink für einen Code; ohne Verbindung `undefined`, dann gilt der lange Link. */
+export async function shareShort(code: string): Promise<string | undefined> {
+  const r = await post<{ ok: true; id: string }>('share', { code }, 4000)
+  return r.ok ? shortUrl(r.id) : undefined
+}
+
+export type SubmitResult = { ok: true; id: string; url: string; month: string; already: boolean } | { ok: false; reason: HitsFailure }
+
+export async function submitCode(code: string): Promise<SubmitResult> {
+  const r = await post<{ ok: true; id: string; month: string; already: boolean }>('submit', { code })
+  return r.ok ? { ...r, url: shortUrl(r.id) } : r
+}
+
+export function vote(entry: string) {
+  return post<{ ok: true; votes: number; already: boolean }>('vote', { entry })
+}
+
+/** Text für Toast und Agent */
+export function failureText(reason: HitsFailure): string {
+  switch (reason) {
+    case 'rate':
+      return t.hits.rate
+    case 'duplicate':
+      return t.hits.duplicate
+    case 'hidden':
+    case 'invalid':
+      return t.hits.hiddenPiece
+    case 'closed':
+      return t.hits.voteClosed
+    case 'unknown':
+      return t.hits.notFound
+    default:
+      return t.hits.offline
+  }
+}
+
+export const hitsPath = `${import.meta.env.BASE_URL}piano/hits`
