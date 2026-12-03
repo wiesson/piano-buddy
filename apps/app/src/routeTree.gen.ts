@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalibrateRouteImport } from './routes/calibrate'
+import { Route as PianoRouteImport } from './routes/piano'
 import { Route as PopRouteImport } from './routes/pop'
 import { Route as SinkRouteImport } from './routes/sink'
 import { Route as PiecePieceIdRouteImport } from './routes/piece.$pieceId'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const CalibrateRoute = CalibrateRouteImport.update({
   id: '/calibrate',
   path: '/calibrate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PianoRoute = PianoRouteImport.update({
+  id: '/piano',
+  path: '/piano',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PopRoute = PopRouteImport.update({
@@ -50,6 +56,7 @@ const PlayLessonIdRoute = PlayLessonIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calibrate': typeof CalibrateRoute
+  '/piano': typeof PianoRoute
   '/pop': typeof PopRoute
   '/sink': typeof SinkRoute
   '/piece/$pieceId': typeof PiecePieceIdRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calibrate': typeof CalibrateRoute
+  '/piano': typeof PianoRoute
   '/pop': typeof PopRoute
   '/sink': typeof SinkRoute
   '/piece/$pieceId': typeof PiecePieceIdRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/calibrate': typeof CalibrateRoute
+  '/piano': typeof PianoRoute
   '/pop': typeof PopRoute
   '/sink': typeof SinkRoute
   '/piece/$pieceId': typeof PiecePieceIdRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/calibrate'
+    | '/piano'
     | '/pop'
     | '/sink'
     | '/piece/$pieceId'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/calibrate'
+    | '/piano'
     | '/pop'
     | '/sink'
     | '/piece/$pieceId'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/calibrate'
+    | '/piano'
     | '/pop'
     | '/sink'
     | '/piece/$pieceId'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CalibrateRoute: typeof CalibrateRoute
+  PianoRoute: typeof PianoRoute
   PopRoute: typeof PopRoute
   SinkRoute: typeof SinkRoute
   PiecePieceIdRoute: typeof PiecePieceIdRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/calibrate'
       fullPath: '/calibrate'
       preLoaderRoute: typeof CalibrateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/piano': {
+      id: '/piano'
+      path: '/piano'
+      fullPath: '/piano'
+      preLoaderRoute: typeof PianoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pop': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CalibrateRoute: CalibrateRoute,
+  PianoRoute: PianoRoute,
   PopRoute: PopRoute,
   SinkRoute: SinkRoute,
   PiecePieceIdRoute: PiecePieceIdRoute,
