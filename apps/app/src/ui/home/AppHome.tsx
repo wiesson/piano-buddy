@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { Lesson } from '@piano/core/music/lessons'
@@ -15,8 +16,6 @@ import { DevicesDialog } from '../../sync/DevicesDialog'
 import { Today } from './Today'
 import { OwnPieces } from '../pieces/OwnPieces'
 import { PopSection } from '../pop/PopSection'
-
-const isNative = () => !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
 
 /**
  * Startseite der App (Web unter /app, iOS): ohne Werbeteil. Oben „Weiter mit …“, dann Lernpfad
@@ -117,7 +116,7 @@ export function AppHome({ synced }: { synced: boolean }) {
 
         <footer className="app-home-foot">
           <Link to="/calibrate">{t.calib.title}</Link>
-          {!isNative() && (
+          {!Capacitor.isNativePlatform() && (
             <a href="https://pianobuddy.fyi/#launch" target="_blank" rel="noopener">
               {t.launch.appFootLink}
             </a>

@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { audioContext } from '@piano/core/audio/audio'
 import { MicListener, type MicStatus } from '@piano/core/audio/mic'
@@ -63,8 +64,6 @@ function sequence(mode: Mode, choice: HandChoice): Target[] {
     mode === 'scale' ? SCALE[hand].map((midi) => ({ midi, hand })) : notesOf(hand).flatMap((midi) => [{ midi, hand }, { midi, hand }]),
   )
 }
-
-const isNative = () => !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
 
 export function CalibrateScreen({ onBack, synced }: { onBack: () => void; synced: boolean }) {
   const paper = usePrefersLight()
@@ -498,7 +497,7 @@ function Done({
     })
     .filter((r) => r.hb < r.n || r.ha < r.n || r.eb || r.ea)
     .sort((a, b) => b.n - b.hb + b.eb - (a.n - a.hb + a.eb))
-  const native = isNative()
+  const native = Capacitor.isNativePlatform()
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
   return (
     <section className="calib-card">

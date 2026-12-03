@@ -31,6 +31,26 @@ public class PianoMidiPlugin: CAPPlugin, CAPBridgedPlugin {
     private var port = MIDIPortRef()
     private var started = false
     private var connected = Set<MIDIUniqueID>()
+    private var resignObserver: NSObjectProtocol?
+
+    override public func load() {
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
+
+    deinit {
+        if let resignObserver {
+            NotificationCenter.default.removeObserver(resignObserver)
+        }
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
 
     /// Alles mit CoreMIDI läuft auf dem Main-Thread: Capacitor ruft Plugin-Methoden auf einer
     /// Hintergrund-Queue ohne Runloop auf, CoreMIDI liefert Benachrichtigungen (Gerät gekoppelt,
@@ -76,6 +96,7 @@ public class PianoMidiPlugin: CAPPlugin, CAPBridgedPlugin {
                 MIDIPortDisconnectSource(self.port, MIDIGetSource(i))
             }
             self.connected.removeAll()
+            UIApplication.shared.isIdleTimerDisabled = false
             log.info("stop")
             call.resolve()
         }
