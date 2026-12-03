@@ -1,47 +1,33 @@
 .piano-page {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
+  height: 100%;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  padding: max(14px, var(--sat)) max(18px, var(--sar)) max(22px, var(--sab)) max(18px, var(--sal));
+  padding: 0 var(--sar) var(--sab) var(--sal);
 }
 
-.piano-head {
+.piano-page .appbar {
+  box-shadow: inset 0 -1px 0 var(--bg-3);
+}
+
+.piano-stage {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  justify-content: center;
+  min-height: 0;
+  padding: 20px max(20px, var(--sar)) 20px max(20px, var(--sal));
 }
 
-.piano-brand {
-  display: inline-flex;
+.piano-status {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  text-align: center;
   gap: 8px;
-  font-weight: 600;
-}
-
-.piano-brand-name {
-  font-family: var(--serif);
-  font-size: 20px;
-  letter-spacing: -0.01em;
-}
-
-.piano-slash {
-  color: var(--fg-dim);
-}
-
-.piano-route {
-  color: var(--fg-dim);
-  font-size: 15px;
-}
-
-.piano-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  width: min(560px, 100%);
 }
 
 .piano-badge {
@@ -49,7 +35,7 @@
   font-size: 12px;
   color: var(--fg-dim);
   background: var(--bg-2);
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
 }
 
@@ -57,59 +43,11 @@
   color: var(--fg);
 }
 
-.piano-btn {
-  padding: 7px 14px;
-  border-radius: 10px;
-  background: var(--bg-2);
-  color: var(--fg);
-  font-size: 14px;
-  font-weight: 500;
-  transition: background 120ms ease, transform 80ms ease;
-}
-
-.piano-btn:hover:not(:disabled) {
-  background: var(--bg-3);
-}
-
-.piano-btn:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-.piano-link {
-  padding: 7px 12px;
-  border-radius: 10px;
-  color: var(--fg-dim);
-  text-decoration: none;
-  font-size: 14px;
-}
-
-.piano-link:hover {
-  color: var(--fg);
-}
-
-.piano-stage {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 24px;
-  width: 100%;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 24px 0 8px;
-}
-
-.piano-status {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .piano-title {
-  margin: 0;
+  margin: 4px 0 0;
   font-family: var(--serif);
   font-weight: 400;
-  font-size: clamp(26px, 4vw, 38px);
+  font-size: clamp(28px, 4.5vw, 42px);
   line-height: 1.15;
   letter-spacing: -0.015em;
 }
@@ -139,86 +77,119 @@
   transform-origin: left center;
 }
 
-.piano-bed {
-  position: relative;
-  width: 100%;
-  overflow-x: auto;
-  border-radius: 14px;
-  background: #120c0a;
-  padding-bottom: 10px;
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.34);
+.piano-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
 }
 
-.paper .piano-bed {
+.piano-btn {
+  min-height: 38px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 500;
+  transition: background 120ms ease, transform 80ms ease;
+}
+
+.piano-btn:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+
+.piano-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.piano-dock {
+  width: 100%;
+  overflow-x: auto;
+  background: #120c0a;
+  padding-bottom: 10px;
+}
+
+.paper .piano-dock {
   background: #cfbfa5;
-  box-shadow: 0 18px 40px rgba(43, 36, 32, 0.14);
 }
 
 .piano-felt {
-  height: 7px;
+  height: 6px;
   background: var(--felt);
-  border-radius: 14px 14px 0 0;
 }
 
-.piano-keys {
+.ap-keys {
   position: relative;
-  min-width: 780px;
-  height: clamp(190px, 34vh, 290px);
+  width: 100%;
+  height: clamp(170px, 30vh, 260px);
   user-select: none;
   touch-action: none;
 }
 
-.piano-whites {
+@media (max-width: 520px) {
+  .ap-keys {
+    min-width: 520px;
+  }
+}
+
+.ap-whites {
   display: flex;
   width: 100%;
   height: 100%;
-  gap: 2px;
-  padding: 0 2px;
 }
 
-.piano-blacks {
+.ap-blacks {
   position: absolute;
-  inset: 0 2px auto 2px;
+  inset: 0 0 auto 0;
   height: 61%;
   pointer-events: none;
 }
 
-.pk-key {
+.ap-key {
   padding: 0;
   position: relative;
   display: flex;
+  transform: none;
   transition: transform 60ms ease, background 80ms ease;
 }
 
-.pk-key:focus-visible {
+.ap-key:focus-visible {
   z-index: 3;
 }
 
-.pk-white {
+.ap-white {
   flex: 1 1 0;
+  min-width: 0;
   height: 100%;
   background: #f3ebdd;
-  border-radius: 0 0 9px 9px;
+  border-left: 1px solid #120c0a;
+  border-right: 1px solid #120c0a;
+  border-radius: 0 0 8px 8px;
   box-shadow: inset 0 3px 0 #d9cdb8;
-  padding: 4px;
+  padding: 3px;
   align-items: flex-end;
+  justify-content: center;
 }
 
-.paper .pk-white {
+.paper .ap-white {
   background: #fffcf6;
+  border-left-color: #cfbfa5;
+  border-right-color: #cfbfa5;
   box-shadow: inset 0 3px 0 #eadfcc;
 }
 
-.pk-white.is-active {
+.ap-white.is-active {
   background: #ddd0bb;
   transform: translateY(3px);
 }
 
-.paper .pk-white.is-active {
+.paper .ap-white.is-active {
   background: #ece0cc;
 }
 
-.pk-white .pk-inlay {
+.ap-white .ap-inlay {
   width: 100%;
   height: 33%;
   border-radius: 5px;
@@ -227,59 +198,66 @@
   justify-content: center;
 }
 
-.pk-black {
+.ap-black {
   position: absolute;
   top: 0;
   height: 100%;
   background: #1a1210;
-  border-radius: 0 0 6px 6px;
+  border-radius: 0 0 5px 5px;
   pointer-events: auto;
   z-index: 2;
   padding: 3px;
   align-items: flex-end;
 }
 
-.paper .pk-black {
+.paper .ap-black {
   background: #2b2420;
 }
 
-.pk-black.is-active {
+.ap-black.is-active {
   background: #3a2d28;
   transform: translateY(2px);
 }
 
-.paper .pk-black.is-active {
+.paper .ap-black.is-active {
   background: #4c4038;
 }
 
-.pk-black .pk-inlay {
+.ap-black .ap-inlay {
   width: 100%;
   height: 44%;
   border-radius: 3px;
 }
 
-.pk-key.is-active.hand-R .pk-inlay,
-.pk-key.is-active.hand-user .pk-inlay {
+.ap-key.is-active.hand-R .ap-inlay,
+.ap-key.is-active.hand-user .ap-inlay {
   background: var(--hand-r);
 }
 
-.pk-key.is-active.hand-L .pk-inlay {
+.ap-key.is-active.hand-L .ap-inlay {
   background: var(--hand-l);
 }
 
-.pk-label {
+.ap-label {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: clamp(9px, 1.1vw, 11px);
   font-weight: 700;
   color: #4f4137;
 }
 
-.pk-key.is-active.hand-R .pk-label,
-.pk-key.is-active.hand-L .pk-label,
-.pk-key.is-active.hand-user .pk-label {
+.ap-key.is-active.hand-R .ap-label,
+.ap-key.is-active.hand-L .ap-label,
+.ap-key.is-active.hand-user .ap-label {
   color: #1d1512;
 }
 
-.paper .pk-key.is-active.hand-L .pk-label {
+.paper .ap-key.is-active.hand-L .ap-label {
   color: #fffcf6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-key,
+  .piano-btn {
+    transition: none;
+  }
 }

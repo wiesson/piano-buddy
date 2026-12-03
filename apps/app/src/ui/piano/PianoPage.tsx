@@ -4,9 +4,11 @@ import { Button } from '@ui-sdk/react/button'
 import { registerTools } from '@ui-sdk/react/agent'
 import { createParts } from '@ui-sdk/react/primitive'
 import { audioContext, getPiano, holdNote, playNote, stopAll } from '@piano/core/audio/audio'
+import { t } from '@piano/core/i18n'
 import { isBlack } from '@piano/core/music/notes'
 import { displayNoteLabel } from '@piano/core/i18n/noteNames'
-import { Logo } from '@piano/ui/shared/icons'
+import { AppBar } from '@piano/ui/shared/AppBar'
+import { BackIcon } from '@piano/ui/shared/icons'
 import { usePrefersLight } from '@piano/ui/shared/usePrefersLight'
 import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
@@ -95,17 +97,24 @@ export function PianoPage() {
     }
   }, [])
 
-  // Register WebMCP tools only while this sub-page is mounted; leave learning pages untouched.
+  // Register WebMCP tools and expose window.pianoAgent only while /app/piano is mounted.
   useEffect(() => {
     let disposed = false
     let unregister: (() => void) | undefined
+    const hadBridge = Boolean(window.pianoAgent)
     void sinkAgent().then((agent) => {
       if (disposed) return
       unregister = registerTools(agent, { allow: () => true })
+      if (!window.pianoAgent) {
+        window.pianoAgent = Object.assign(agent, { changes: [] as unknown[] })
+      }
     })
     return () => {
       disposed = true
       unregister?.()
+      if (!import.meta.env.DEV && !hadBridge) {
+        delete window.pianoAgent
+      }
     }
   }, [])
 
@@ -261,36 +270,21 @@ export function PianoPage() {
 
   return (
     <div className={`piano-page${paper ? ' paper' : ''}`}>
-      <header className="piano-head">
-        <span className="piano-brand">
-          <Logo size={24} />
-          <span className="piano-brand-name">Piano Buddy</span>
-          <span className="piano-slash" aria-hidden="true">
-            /
-          </span>
-          <span className="piano-route">Piano</span>
-        </span>
-        <div className="piano-actions">
-          <span className={`piano-badge${webmcp ? ' ready' : ''}`}>
-            {webmcp ? 'WebMCP bereit' : 'UI SDK bereit'}
-          </span>
-          {audioState !== 'running' && (
-            <Button className="piano-btn" aria-label="Ton einschalten" onClick={enableAudio}>
-              Ton einschalten
-            </Button>
-          )}
-          <Button className="piano-btn" aria-label="Stop" disabled={!playing} onClick={stop}>
-            Stop
-          </Button>
-          <Link className="piano-link" to="/">
-            App
+      <AppBar
+        left={
+          <Link to="/" className="icon-button" aria-label={t.practice.back}>
+            <BackIcon />
           </Link>
-        </div>
-      </header>
+        }
+        title={<span className="appbar-text">Piano</span>}
+      />
 
       <main className="piano-stage">
         <div className="piano-status" aria-live="polite">
-          <h1 className="piano-title">{title || 'Bereit für ein Stück'}</h1>
+          <span className={`piano-badge${webmcp ? ' ready' : ''}`}>
+            {webmcp ? 'WebMCP bereit' : 'UI SDK bereit'}
+          </span>
+          <h2 className="piano-title">{title || 'Bereit für ein Stück'}</h2>
           <p className="piano-meta">
             {playing ? `${bpm} BPM` : lastPlayed || `${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)}`}
             {activeLabels ? ` · ${activeLabels}` : ''}
@@ -298,75 +292,85 @@ export function PianoPage() {
           <div className="piano-progress" aria-hidden="true">
             <span className="piano-progress-fill" style={{ transform: `scaleX(${playing ? progress : 0})` }} />
           </div>
+          <div className="piano-controls">
+            {audioState !== 'running' && (
+              <Button className="piano-btn" aria-label="Ton einschalten" onClick={enableAudio}>
+                Ton einschalten
+              </Button>
+            )}
+            <Button className="piano-btn" aria-label="Stop" disabled={!playing} onClick={stop}>
+              Stop
+            </Button>
+          </div>
         </div>
-
-        <section className="piano-bed">
-          <div className="piano-felt" aria-hidden="true" />
-          <pianoParts.Root
-            className="piano-keys"
-            aria-label="Piano"
-            range={`${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)} (${PIANO_LO}–${PIANO_HI})`}
-            playing={playing}
-            title={title}
-            bpm={bpm}
-            activeNotes={activeLabels}
-            lastPlayed={lastPlayed}
-            audioState={audioState}
-            onPlayNote={handlePlayNote}
-            onPlayChord={handlePlayChord}
-            onPlayPiece={handlePlayPiece}
-            onStop={stop}
-          >
-            <div className="piano-whites">
-              {LAYOUT.whites.map((midi) => {
-                const hand = active.get(midi)
-                return (
-                  <pianoParts.Key
-                    key={midi}
-                    value={String(midi)}
-                    aria-label={displayNoteLabel(midi)}
-                    className={`pk-key pk-white${hand ? ` is-active hand-${hand}` : ''}`}
-                    onPointerDown={(e) => {
-                      e.preventDefault()
-                      pressPointer(midi)
-                    }}
-                    onPointerUp={() => releasePointer(midi)}
-                    onPointerCancel={() => releasePointer(midi)}
-                    onPointerLeave={() => releasePointer(midi)}
-                  >
-                    <span className="pk-inlay" aria-hidden="true">
-                      {midi % 12 === 0 && <span className="pk-label">{displayNoteLabel(midi)}</span>}
-                    </span>
-                  </pianoParts.Key>
-                )
-              })}
-            </div>
-            <div className="piano-blacks">
-              {LAYOUT.blacks.map(({ midi, leftPct, widthPct }) => {
-                const hand = active.get(midi)
-                return (
-                  <pianoParts.Key
-                    key={midi}
-                    value={String(midi)}
-                    aria-label={displayNoteLabel(midi)}
-                    className={`pk-key pk-black${hand ? ` is-active hand-${hand}` : ''}`}
-                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                    onPointerDown={(e) => {
-                      e.preventDefault()
-                      pressPointer(midi)
-                    }}
-                    onPointerUp={() => releasePointer(midi)}
-                    onPointerCancel={() => releasePointer(midi)}
-                    onPointerLeave={() => releasePointer(midi)}
-                  >
-                    <span className="pk-inlay" aria-hidden="true" />
-                  </pianoParts.Key>
-                )
-              })}
-            </div>
-          </pianoParts.Root>
-        </section>
       </main>
+
+      <section className="piano-dock">
+        <div className="piano-felt" aria-hidden="true" />
+        <pianoParts.Root
+          className="ap-keys"
+          aria-label="Piano"
+          range={`${displayNoteLabel(PIANO_LO)}–${displayNoteLabel(PIANO_HI)} (${PIANO_LO}–${PIANO_HI})`}
+          playing={playing}
+          title={title}
+          bpm={bpm}
+          activeNotes={activeLabels}
+          lastPlayed={lastPlayed}
+          audioState={audioState}
+          onPlayNote={handlePlayNote}
+          onPlayChord={handlePlayChord}
+          onPlayPiece={handlePlayPiece}
+          onStop={stop}
+        >
+          <div className="ap-whites">
+            {LAYOUT.whites.map((midi) => {
+              const hand = active.get(midi)
+              return (
+                <pianoParts.Key
+                  key={midi}
+                  value={String(midi)}
+                  aria-label={displayNoteLabel(midi)}
+                  className={`ap-key ap-white${hand ? ` is-active hand-${hand}` : ''}`}
+                  onPointerDown={(e) => {
+                    e.preventDefault()
+                    pressPointer(midi)
+                  }}
+                  onPointerUp={() => releasePointer(midi)}
+                  onPointerCancel={() => releasePointer(midi)}
+                  onPointerLeave={() => releasePointer(midi)}
+                >
+                  <span className="ap-inlay" aria-hidden="true">
+                    {midi % 12 === 0 && <span className="ap-label">{displayNoteLabel(midi)}</span>}
+                  </span>
+                </pianoParts.Key>
+              )
+            })}
+          </div>
+          <div className="ap-blacks">
+            {LAYOUT.blacks.map(({ midi, leftPct, widthPct }) => {
+              const hand = active.get(midi)
+              return (
+                <pianoParts.Key
+                  key={midi}
+                  value={String(midi)}
+                  aria-label={displayNoteLabel(midi)}
+                  className={`ap-key ap-black${hand ? ` is-active hand-${hand}` : ''}`}
+                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                  onPointerDown={(e) => {
+                    e.preventDefault()
+                    pressPointer(midi)
+                  }}
+                  onPointerUp={() => releasePointer(midi)}
+                  onPointerCancel={() => releasePointer(midi)}
+                  onPointerLeave={() => releasePointer(midi)}
+                >
+                  <span className="ap-inlay" aria-hidden="true" />
+                </pianoParts.Key>
+              )
+            })}
+          </div>
+        </pianoParts.Root>
+      </section>
     </div>
   )
 }
