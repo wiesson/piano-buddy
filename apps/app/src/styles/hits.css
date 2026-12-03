@@ -236,7 +236,7 @@ a.hits-title:hover {
   transition: background 120ms ease, color 120ms ease, transform 80ms ease;
 }
 
-.hits-vote:hover:not(:disabled) {
+.hits-vote:hover:not(:disabled):not(.is-voted) {
   background: var(--bg-3);
 }
 
@@ -244,7 +244,7 @@ a.hits-title:hover {
   transform: scale(0.96);
 }
 
-.hits-vote:disabled:not(.is-voted) {
+.hits-vote:disabled {
   opacity: 0.55;
 }
 

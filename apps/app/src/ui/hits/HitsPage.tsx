@@ -93,8 +93,10 @@ function EntryRow({
         className={`hits-vote${voted ? ' is-voted' : ''}`}
         aria-label={voted ? t.hits.votedLabel(entry.title) : t.hits.voteLabel(entry.title)}
         aria-pressed={voted}
-        disabled={!open || voted}
-        onClick={onVote}
+        disabled={!open}
+        onClick={() => {
+          if (!voted) onVote()
+        }}
       >
         <span aria-hidden="true">+1</span>
         <span className="hits-count">{entry.votes}</span>

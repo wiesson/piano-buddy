@@ -267,19 +267,22 @@ export const models = query({
   returns: v.array(v.object({ model: v.union(v.string(), v.null()), entries: v.number(), votes: v.number() })),
   handler: async (ctx, { month }) => {
     if (!MONTH_KEY.test(month)) return []
-    const groups = new Map<string, { model: string | null; entries: number; votes: number; names: Map<string, number> }>()
+    const groups = new Map<string, { model: string | null; entries: number; votes: number; names: Map<string, { count: number; first: number }> }>()
     for (const r of await ranked(ctx, month)) {
       const key = r.model?.toLowerCase() ?? ''
       const g = groups.get(key) ?? { model: r.model ?? null, entries: 0, votes: 0, names: new Map() }
       g.entries += 1
       g.votes += r.votes
-      if (r.model) g.names.set(r.model, (g.names.get(r.model) ?? 0) + 1)
+      if (r.model) {
+        const n = g.names.get(r.model)
+        g.names.set(r.model, { count: (n?.count ?? 0) + 1, first: Math.min(n?.first ?? Infinity, r.createdAt) })
+      }
       groups.set(key, g)
     }
     return [...groups.values()]
       .map((g) => ({
-        // Angezeigt wird die häufigste Schreibweise
-        model: g.model === null ? null : [...g.names.entries()].sort((a, b) => b[1] - a[1])[0][0],
+        // Angezeigt wird die häufigste Schreibweise, bei Gleichstand die zuerst eingereichte
+        model: g.model === null ? null : [...g.names.entries()].sort((a, b) => b[1].count - a[1].count || a[1].first - b[1].first)[0][0],
         entries: g.entries,
         votes: g.votes,
       }))
