@@ -16,6 +16,8 @@ export const de = {
     continueWith: (title: string) => `Weiter mit ${title}`,
     practiceAgain: 'Noch einmal üben',
     openApp: 'Zur App',
+    toSite: 'Zur Website',
+    aiPiano: 'KI-Klavier',
     how: 'So funktioniert’s',
     tryCta: 'Hier ausprobieren',
     statsNew: (n: number) => `${n} Stücke · Mikrofon oder MIDI · ohne Konto`,
@@ -736,6 +738,7 @@ export const de = {
     metaDescription:
       'Ein Klavier für KI-Agenten. Öffne die Seite in Claude oder ChatGPT und wünsch dir ein Lied: Deine KI komponiert es, spielt es hier und gibt dir einen Link zum Teilen.',
     aiHint: 'Lass deine KI spielen',
+    backToSite: 'Zurück zur Website',
     aiCopied: 'Prompt kopiert · in Claude oder ChatGPT einfügen',
     aiPromptLabel: 'Prompt für deine KI',
     aiPrompt:

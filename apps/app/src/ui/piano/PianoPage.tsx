@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useCanGoBack, useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { registerTools } from '@ui-sdk/react/agent'
@@ -23,6 +23,7 @@ import { findPiece, isOwnPiece, loadLibrary, saveLibrary, setPieceFields, titleK
 import { ShareDialog, shareUrl, type EntryState, type ShareFields } from './ShareDialog'
 import { Keyboard } from '../shared/keyboard/Keyboard'
 import type { KeyHand } from '../shared/keyboard/keyboardCanvas'
+import { inBrowserTab, cameFromSite } from '../shared/browserTab'
 import { HitsBadge } from '../hits/HitsBadge'
 import { HitsMark } from '../hits/HitsMark'
 import { cachedShort, failureText, hitsAvailable, readJoin, shareShort, submitCode } from '../hits/hitsApi'
@@ -791,14 +792,25 @@ export function PianoPage() {
   const libraryLabel = useMemo(() => library.map((p) => p.title).join(' · '), [library])
 
   const webmcp = hasWebMCP()
+  // Direkt von der Website hierher gekommen (Klavier öffnen) und im Browser-Tab: Zurück führt
+  // dorthin. Wer in der App hierher navigiert ist oder die App installiert hat, landet in der App.
+  const canGoBack = useCanGoBack()
+  const [fromSite] = useState(() => inBrowserTab() && cameFromSite())
+  const backToSite = fromSite && !canGoBack
 
   return (
     <div className={`piano-page${paper ? ' paper' : ''}`}>
       <AppBar
         left={
-          <Link to="/" className="icon-button" aria-label={t.practice.back}>
-            <BackIcon />
-          </Link>
+          backToSite ? (
+            <a href="/#ai" className="icon-button" aria-label={t.piano.backToSite}>
+              <BackIcon />
+            </a>
+          ) : (
+            <Link to="/" className="icon-button" aria-label={t.practice.back}>
+              <BackIcon />
+            </Link>
+          )
         }
         title={<span className="appbar-text">Piano</span>}
         right={<HitsBadge />}

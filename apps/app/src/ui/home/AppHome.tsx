@@ -15,6 +15,7 @@ import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { DevicesDialog } from '../../sync/DevicesDialog'
 import { Today } from './Today'
 import { OwnPieces } from '../pieces/OwnPieces'
+import { inBrowserTab } from '../shared/browserTab'
 import { PopSection } from '../pop/PopSection'
 
 /**
@@ -25,6 +26,8 @@ export function AppHome({ synced }: { synced: boolean }) {
   useThemeColor('#fbf7ef')
   useRememberedScroll()
   const navigate = useNavigate()
+  // Im Browser-Tab führt das Logo zurück zur Website (dem Startpunkt); in der iOS-App und als PWA nicht
+  const [tab] = useState(inBrowserTab)
   const [catalogView, setCatalogView] = useState<'path' | 'songs'>('path')
   const next = nextLesson()
   const { total, learned, clean } = totals()
@@ -40,11 +43,22 @@ export function AppHome({ synced }: { synced: boolean }) {
   return (
     <div className="home paper app-home">
       <header className="pb-bar app-home-bar">
-        <span className="pb-brand">
-          <Logo size={24} />
-          <span>{t.appName}</span>
-        </span>
+        {tab ? (
+          <a className="pb-brand" href="/" title={t.home.toSite}>
+            <Logo size={24} />
+            <span>{t.appName}</span>
+          </a>
+        ) : (
+          <span className="pb-brand">
+            <Logo size={24} />
+            <span>{t.appName}</span>
+          </span>
+        )}
         <div className="pb-bar-actions">
+          {/* Schnell rüber zum Klavier der KI-Agenten (teilbare Stücke, Bestenliste) */}
+          <Link to="/piano" className="pb-btn pb-btn-sm pb-btn-ghost">
+            {t.home.aiPiano}
+          </Link>
           {synced && <DevicesDialog />}
           <AboutDialog className="icon-button" />
         </div>
@@ -124,9 +138,14 @@ export function AppHome({ synced }: { synced: boolean }) {
           <a href="https://pianobuddy.fyi/changelog" target="_blank" rel="noopener">
             Changelog
           </a>
-          <a href="https://pianobuddy.fyi" target="_blank" rel="noopener">
-            pianobuddy.fyi
-          </a>
+          {/* Im Browser-Tab im selben Tab zurück zur Website, sonst (App, PWA) im Browser öffnen */}
+          {tab ? (
+            <a href="/">pianobuddy.fyi</a>
+          ) : (
+            <a href="https://pianobuddy.fyi" target="_blank" rel="noopener">
+              pianobuddy.fyi
+            </a>
+          )}
         </footer>
       </main>
     </div>

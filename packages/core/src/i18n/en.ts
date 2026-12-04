@@ -14,6 +14,8 @@ export const en: Messages = {
     continueWith: (title: string) => `Continue with ${title}`,
     practiceAgain: 'Practice again',
     openApp: 'Open the app',
+    toSite: 'To the website',
+    aiPiano: 'AI piano',
     how: 'How it works',
     tryCta: 'Try it here',
     statsNew: (n: number) => `${n} pieces · microphone or MIDI · no account`,
@@ -731,6 +733,7 @@ export const en: Messages = {
     metaDescription:
       'A piano for AI agents. Open this page in Claude or ChatGPT and ask for a song: your AI composes it, plays it here and gives you a link to share.',
     aiHint: 'Let your AI play',
+    backToSite: 'Back to the website',
     aiCopied: 'Prompt copied · paste it into Claude or ChatGPT',
     aiPromptLabel: 'Prompt for your AI',
     aiPrompt:
