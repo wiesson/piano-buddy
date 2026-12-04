@@ -27,11 +27,11 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "@storybook/react-vite": "11.0.1",
-    "@storybook/addon-docs": "11.0.1",
-    "@storybook/addon-a11y": "11.0.1",
-    "@storybook/addon-mcp": "11.0.1",
-    "storybook": "11.0.1",
+    "@storybook/react-vite": "11.0.2",
+    "@storybook/addon-docs": "11.0.2",
+    "@storybook/addon-a11y": "11.0.2",
+    "@storybook/addon-mcp": "11.0.2",
+    "storybook": "11.0.2",
     "@vitejs/plugin-react": "catalog:"
   }
 }

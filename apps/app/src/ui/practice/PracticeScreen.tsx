@@ -1073,8 +1073,11 @@ export function PracticeScreen({
   const drillBar = (bar: number) => {
     const fromBeat = Math.max(0, (lesson.pickup ? bar : bar - 1) * lesson.beatsPerBar)
     const toBeat = fromBeat + lesson.beatsPerBar
-    setResult(null)
     const curTempo = tempoRef.current
+    // Pausentakt (kein Schritt dieser Hand im Takt): leere Schleife wäre sofort fertig ohne Ergebnis
+    const wait = sessionRef.current
+    if (!curTempo && wait && !wait.steps.some((st) => st.start >= fromBeat - 1e-6 && st.start < toBeat - 1e-6)) return
+    setResult(null)
     if (curTempo) {
       stopDemoRef.current()
       cancelClicks()

@@ -111,8 +111,8 @@ export class WaitSession {
   unverified = 0
   private sourceHits: Record<string, number> = {}
   feedback: Feedback[] = []
-  /** repeat: beim Anschlag schon getroffen (mit repeatOk nie ein Fehler) */
-  private recent: (NoteOn & { used: boolean; repeat?: boolean })[] = []
+  /** repeat: beim Anschlag schon getroffen (mit repeatOk nie ein Fehler); step: aktiver Schritt beim Anschlag */
+  private recent: (NoteOn & { used: boolean; repeat?: boolean; step: number })[] = []
   /** Wird für jeden Anschlag genau einmal mit seinem Urteil aufgerufen */
   onJudge?: (j: Judgement) => void
   carryMs: number
@@ -155,8 +155,8 @@ export class WaitSession {
     this.repeatOk = opts.repeatOk ?? false
   }
 
-  private judge(r: NoteOn, verdict: Verdict, atMs: number) {
-    this.onJudge?.({ ...(r.id !== undefined ? { id: r.id } : {}), midi: r.midi, tMs: r.tMs, source: r.source, verdict, step: this.index, atMs })
+  private judge(r: NoteOn, verdict: Verdict, atMs: number, step = this.index) {
+    this.onJudge?.({ ...(r.id !== undefined ? { id: r.id } : {}), midi: r.midi, tMs: r.tMs, source: r.source, verdict, step, atMs })
   }
 
   /** Offene Anschläge verwerfen (Neustart, Ende, Sitzung wird ersetzt): jeder bekommt sein Urteil */
@@ -196,8 +196,8 @@ export class WaitSession {
   }
 
   input(e: NoteOn) {
-    // Neuer Ton während des Haltens (andere Hand, nächster Ton): Halten endet ohne Hinweis
-    if (this.holding) this.endHold(e.tMs)
+    // Neuer Ton des nächsten Schritts während des Haltens: Halten endet ohne Hinweis
+    if (this.holding && this.upcoming.has(e.midi)) this.endHold(e.tMs)
     if (this.finished) return this.judge(e, 'ignored', e.tMs)
     // Nochmal angeschlagen, was im Schritt schon sitzt (Akkord nachgefasst)
     const again = this.struck.has(e.midi) || (this.lastStruck.has(e.midi) && e.tMs - this.stepStartedAt < this.carryMs)
@@ -209,7 +209,7 @@ export class WaitSession {
       }
     }
     this.recent = this.recent.filter((r) => e.tMs - r.tMs < 2000)
-    this.recent.push({ ...e, used: false, repeat: again })
+    this.recent.push({ ...e, used: false, repeat: again, step: this.index })
     this.consume(e.tMs)
     // Gehört der Ton weder hierher noch zum nächsten Schritt, ist er sofort falsch: Die
     // Rückmeldung kommt mit dem Anschlag, nicht spürbar danach
@@ -238,30 +238,30 @@ export class WaitSession {
 
   /** Töne des nächsten Schritts (können vor dem Weiterspringen ankommen) */
   private get upcoming(): ReadonlySet<number> {
-    return new Set(this.index + 1 < this.toIndex ? (this.steps[this.index + 1]?.notes.map((n) => n.midi) ?? []) : [])
+    return new Set(this.index + 1 < this.toIndex ? this.steps[this.index + 1].notes.map((n) => n.midi) : [])
   }
 
-  private wrong(r: NoteOn & { used: boolean; repeat?: boolean }, nowMs: number) {
+  private wrong(r: NoteOn & { used: boolean; repeat?: boolean; step: number }, nowMs: number) {
     r.used = true
     // Nachgefasst und nicht gebraucht: mit repeatOk kein Fehler
     if (r.repeat && this.repeatOk) {
-      this.judge(r, 'ignored', nowMs)
+      this.judge(r, 'ignored', nowMs, r.step)
       return
     }
     // Verzögert geprüfter Mikrofon-Ton (z. B. zunächst für upcoming gepuffert): Oberton verzeihen
     if (capsOf(r.source).overtones && this.isOvertone(r.midi)) {
-      this.judge(r, 'overtone', nowMs)
+      this.judge(r, 'overtone', nowMs, r.step)
       return
     }
     // Schonfrist: auch ein Ton, der vor dem Start kam und erst jetzt (verzögert) gewertet wird
     if (!this.started || r.tMs < this.passStart) {
       this.graceMisses++
-      this.judge(r, 'grace', nowMs)
+      this.judge(r, 'grace', nowMs, r.step)
       return
     }
-    this.judge(r, 'wrong', nowMs)
+    this.judge(r, 'wrong', nowMs, r.step)
     this.wrongCount++
-    this.missedSteps.add(this.index)
+    this.missedSteps.add(r.step)
     this.feedback.push({ midi: r.midi, kind: 'wrong', tMs: nowMs })
   }
 
@@ -284,7 +284,6 @@ export class WaitSession {
   }
 
   private endHold(nowMs: number) {
-    if (!this.holding) return
     this.holding = null
     this.advance(nowMs)
     this.consume(nowMs)
@@ -306,9 +305,9 @@ export class WaitSession {
       const exp = this.expected
       for (const r of this.recent) {
         if (r.used || !exp.has(r.midi) || this.struck.has(r.midi)) continue
-        if (r.tMs < this.stepStartedAt - this.carryMs) continue
+        if (this.index > this.fromIndex && r.tMs < this.stepStartedAt - this.carryMs) continue
         r.used = true
-        this.judge(r, r.tMs < this.stepStartedAt ? 'carried' : 'hit', nowMs)
+        this.judge(r, this.index > this.fromIndex && r.tMs < this.stepStartedAt ? 'carried' : 'hit', nowMs)
         if (!this.started) {
           this.started = true
           this.passStart = r.tMs
@@ -321,7 +320,7 @@ export class WaitSession {
       }
       if (!this.holding && [...exp].every((m) => this.struck.has(m))) {
         // Lange Töne erst halten (nicht beim Mikrofon: es hört das Loslassen nicht)
-        const hold = this.holdFor(nowMs)
+        const hold = this.holdFor(this.step, nowMs)
         if (hold) {
           this.holding = hold
           return
@@ -333,9 +332,7 @@ export class WaitSession {
   }
 
   /** Lange Töne des aktuellen Schritts, die gehalten werden müssen */
-  private holdFor(nowMs: number) {
-    const step = this.step
-    if (!step) return null
+  private holdFor(step: Step, nowMs: number) {
     const unit = this.lesson.beatUnit ?? 4
     const next = this.index + 1 < this.toIndex ? this.steps[this.index + 1] : undefined
     const gap = next ? next.start - step.start : Infinity
@@ -360,10 +357,7 @@ export class WaitSession {
     if (this.index < this.toIndex) return false
     // Was jetzt noch offen ist, gehört zu keinem Schritt mehr und ändert das Ergebnis nicht
     this.drain(nowMs)
-    const toBar =
-      this.toBeat !== null && this.toIndex > this.fromIndex
-        ? barOf(this.lesson, this.steps[this.toIndex - 1].start)
-        : undefined
+    const toBar = this.toBeat !== null ? barOf(this.lesson, this.steps[this.toIndex - 1].start) : undefined
     this.onPass({
       clean: this.wrongCount === 0,
       wrong: this.wrongCount,
@@ -392,9 +386,11 @@ export class WaitSession {
    * Bis zum ersten richtigen Ton gilt wieder die Schonfrist. „Ab Takt N“ ist der Takt dieses Schritts.
    */
   seek(beat: number) {
-    const i = this.steps.findIndex((st) => st.start >= beat - 1e-6)
     this.restart()
-    if (i <= 0) return
+    if (!this.steps.length) return
+    const found = this.steps.findIndex((st) => st.start >= beat - 1e-6)
+    const i = found < 0 ? this.steps.length - 1 : found
+    if (i === 0) return
     this.index = i
     this.fromIndex = i
     this.fromBeat = this.steps[i].start
@@ -403,13 +399,22 @@ export class WaitSession {
   /** Takt-Schleife: übt genau den Bereich `[fromBeat, toBeat)` */
   loopRange(fromBeat: number, toBeat: number) {
     this.restart()
-    const i = this.steps.findIndex((st) => st.start >= fromBeat - 1e-6)
-    const from = Math.max(0, i)
+    const from = this.steps.findIndex((st) => st.start >= fromBeat - 1e-6)
     const end = this.steps.findIndex((st) => st.start >= toBeat - 1e-6)
+    const to = end < 0 ? this.steps.length : end
+    if (from < 0 || to <= from) {
+      const at = from < 0 ? this.steps.length : from
+      this.fromIndex = at
+      this.index = at
+      this.fromBeat = fromBeat
+      this.toIndex = at
+      this.toBeat = toBeat
+      return
+    }
     this.fromIndex = from
     this.index = from
-    this.fromBeat = this.steps[from]?.start ?? 0
-    this.toIndex = end > from ? end : this.steps.length
+    this.fromBeat = this.steps[from].start
+    this.toIndex = to
     this.toBeat = toBeat
   }
 

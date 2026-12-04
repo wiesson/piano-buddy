@@ -87,13 +87,15 @@ Website and app share one domain, so progress and device keys in the browser car
   Dialog, Slider, Field and Input, File Input, OTP Input, Checkbox (website), Toast and
   Shortcuts, plus `primitive` for the accessible piano keys and `agent` for the agent bridge
 - [Convex](https://convex.dev) for sync, tested with `convex-test`
-- [Capacitor 8](https://capacitorjs.com) for iOS with a small CoreMIDI plugin
+- [Capacitor 9](https://capacitorjs.com) for iOS 16+ with a small CoreMIDI plugin
   (`apps/app/ios/App/App/PianoMidi.swift`), because Safari has no Web MIDI
 - [smplr](https://github.com/danigb/smplr) for the piano sound, Geist and Geist Serif for type
-- Storybook 11 (beta) for every component: `pnpm storybook`
+- Storybook 11 for every component: `pnpm storybook`
 - Hosted on Cloudflare Workers static assets
 
 ## Run it
+
+Use Node.js 24 or newer and pnpm 12 (see `packageManager` in `package.json`).
 
 ```bash
 pnpm install

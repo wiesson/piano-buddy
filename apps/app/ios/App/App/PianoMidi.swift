@@ -6,7 +6,7 @@ import UIKit
 
 private let log = Logger(subsystem: "me.wiese.pianobuddy", category: "midi")
 
-/// Lädt das eigene Plugin in die Capacitor-Brücke (Main.storyboard zeigt auf diese Klasse).
+/// Lädt das eigene Plugin in die Capacitor-Brücke (CapacitorView erstellt diesen Controller).
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(PianoMidiPlugin())
