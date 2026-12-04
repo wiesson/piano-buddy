@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import schema from './schema'
 import { prepareShare, sha256 } from '../packages/core/src/music/hits'
-import { encodePieceRaw, type SharePiece } from '../packages/core/src/music/pianoShare'
+import { decodePiece, encodePieceRaw, type SharePiece } from '../packages/core/src/music/pianoShare'
 
 const modules = import.meta.glob('./**/*.ts')
 const SECRET = 'test-secret-1234567890'
@@ -185,6 +185,24 @@ describe('Song des Monats', () => {
     expect(first).toMatchObject({ result: 'entered', month: '2026-12', model: 'Claude', handle: 'wiesson' })
     expect(await t.query(api.hits.board, { month: '2026-12' })).toMatchObject([{ title: 'Leuchtreklame', model: 'Claude', handle: 'wiesson' }])
     expect(await t.mutation(internal.hits.seedEntry, { code, model: 'Claude' })).toMatchObject({ result: 'already' })
+  })
+
+  it('trägt per setFields Modell und Handle nach, Kurzlink und Stimmen bleiben', async () => {
+    const t = setup()
+    const { internal } = await import('./_generated/api')
+    const sub = await t.mutation(api.hits.submit, { ...(await gate('a')), piece: await prep(tune('Funkenflug')) })
+    if (!sub.ok) throw new Error('submit failed')
+    const [entry] = await t.query(api.hits.board, { month: '2026-12' })
+    await t.mutation(api.hits.vote, { ...(await gate('fan', 'ip-2')), entry: entry.entry })
+    const r = await t.mutation(internal.hits.setFields, { id: sub.id, model: 'Claude', handle: '@wiesson' })
+    expect(r).toMatchObject({ result: 'updated', model: 'Claude', handle: 'wiesson', entries: 1 })
+    expect(await t.query(api.hits.board, { month: '2026-12' })).toMatchObject([{ id: sub.id, model: 'Claude', handle: 'wiesson', votes: 1 }])
+    const found = await t.query(api.hits.piece, { id: sub.id })
+    expect(found).toMatchObject({ model: 'Claude', handle: 'wiesson' })
+    expect(await decodePiece(found!.code)).toMatchObject({ title: 'Funkenflug', model: 'Claude', handle: 'wiesson' })
+    // Wer dieselbe Fassung später teilt, landet beim selben Kurzlink
+    const again = await t.mutation(api.hits.share, { ...(await gate('b', 'ip-3')), piece: await prep(tune('Funkenflug', 0, { model: 'Claude', handle: 'wiesson' })) })
+    expect(again).toMatchObject({ ok: true, id: sub.id })
   })
 
   it('lässt niemanden einen eingetragenen Eintrag von Arne übernehmen', async () => {

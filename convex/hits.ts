@@ -473,6 +473,36 @@ export const seedEntry = internalMutation({
   },
 })
 
+/**
+ * Für Arne: trägt bei einem geteilten Stück Modell und Handle nach, im Code (Vorschau), im Stück und in
+ * seinen Einreichungen. Kurzlink und Stimmen bleiben. Leerer Text löscht das Feld, fehlendes lässt es.
+ */
+export const setFields = internalMutation({
+  args: { id: v.string(), model: v.optional(v.string()), handle: v.optional(v.string()) },
+  handler: async (ctx, { id, model, handle }) => {
+    const p = await ctx.db.query('sharedPieces').withIndex('by_shortId', (q) => q.eq('shortId', id)).first()
+    if (!p) return { result: 'unknown' as const }
+    const decoded = await decodePiece(p.code)
+    const next = await prepareShare(
+      encodePieceRaw({
+        ...decoded,
+        model: model === undefined ? decoded.model : cleanField(model),
+        handle: handle === undefined ? decoded.handle : parseHandle(handle),
+      }),
+    )
+    const clash = await ctx.db
+      .query('sharedPieces')
+      .withIndex('by_codeHash', (q) => q.eq('codeHash', next.codeHash))
+      .first()
+    if (clash && clash._id !== p._id) return { result: 'taken' as const, by: clash.shortId }
+    const fields = { model: next.model, handle: next.handle }
+    await ctx.db.patch(p._id, { code: next.code, codeHash: next.codeHash, ...fields })
+    const entries = await ctx.db.query('hitEntries').withIndex('by_piece', (q) => q.eq('pieceId', p._id)).collect()
+    for (const e of entries) await ctx.db.patch(e._id, fields)
+    return { result: 'updated' as const, id, title: p.title, ...fields, entries: entries.length }
+  },
+})
+
 /** Blendet ein Stück (Kurzlink-ID) samt seinen Einreichungen aus; `hidden: false` holt es zurück. */
 export const hide = internalMutation({
   args: { id: v.string(), hidden: v.optional(v.boolean()) },
