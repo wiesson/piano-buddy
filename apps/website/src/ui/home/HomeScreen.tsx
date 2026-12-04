@@ -18,7 +18,7 @@ const TryPiano = lazy(() => import('./TryPiano'))
 /**
  * Startseite auf Papier: das Bild füllt den ersten Bildschirm und zieht sich beim Scrollen zur
  * Karte zusammen (home.css, scroll-getrieben, ohne Unterstützung statisch). Darunter Methode,
- * Ausprobieren, das Klavier für KI-Agenten, Stücke als illustrierte Kacheln (zustandslos, ohne Fortschrittsraster), Bedarf,
+ * Ausprobieren, Stücke als illustrierte Kacheln (zustandslos, ohne Fortschrittsraster), das Klavier für KI-Agenten, Bedarf,
  * App-Warteliste, Fragen und Fuß.
  */
 const APP_URL = '/app/'
@@ -119,8 +119,6 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
           </div>
         </section>
 
-        <AiPianoSection />
-
         <section id="songs" className="pb-section">
           <div className="pb-wide">
             <h2 className="pb-h2 pb-center">{t.home.pathTitle}</h2>
@@ -128,6 +126,8 @@ export function HomeScreen({ onOpen }: { onOpen: (l: Lesson) => void }) {
             <SongGallery onOpen={onOpen} showProgress={false} />
           </div>
         </section>
+
+        <AiPianoSection />
 
         <section className="pb-section">
           <div className="pb-wrap pb-needs">
