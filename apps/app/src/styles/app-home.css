@@ -35,6 +35,20 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* Umschalter Lernpfad/Lieder neben der Überschrift: kompakt, eigene Schriftgröße statt geerbter */
+.app-home-view {
+  padding: 2px;
+  border-radius: 10px;
+}
+.app-home-view .lang-indicator {
+  border-radius: 8px;
+}
+.app-home-view .lang-item {
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
 .app-home-section .pb-gallery {
   margin-top: 0;
 }

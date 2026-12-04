@@ -66,7 +66,7 @@ export function AppHome({ synced }: { synced: boolean }) {
               {catalogView === 'path' ? t.home.pathTitle : t.home.songsTitle}
             </h2>
             <SegmentedControl
-              className="lang"
+              className="lang app-home-view"
               aria-label={t.home.pathTitle}
               value={catalogView}
               onValueChange={(v) => v && setCatalogView(v as 'path' | 'songs')}
