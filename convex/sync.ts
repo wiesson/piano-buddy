@@ -3,6 +3,7 @@ import type { Id } from './_generated/dataModel'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { sha256, validDeviceToken as validToken } from './keys'
 import { attemptFields } from './schema'
+import { movePieces } from './pieces'
 
 const PAIR_CODE_TTL_MS = 10 * 60 * 1000
 const MAX_BATCH = 200
@@ -252,6 +253,8 @@ export const claimPairCode = mutation({
             moved++
           }
         }
+        // Stücke des KI-Klaviers ziehen ebenso um (bei gleichem Stück gewinnt die neuere Fassung)
+        await movePieces(ctx, old, target)
         // KI-Zugänge des alten Profils gelten nicht im neuen weiter: Das neue Profil hat sie nie erteilt
         const keys = await ctx.db
           .query('agentKeys')

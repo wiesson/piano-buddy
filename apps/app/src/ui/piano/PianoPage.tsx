@@ -19,7 +19,18 @@ import { useThemeColor } from '@piano/ui/shared/useThemeColor'
 import { sinkAgent } from '../sink/sinkAgent'
 import { PIANO_HI, PIANO_LO, agentPiano, type NormalizedPiece } from './agentPiano'
 import { CopyIcon, PauseIcon, PlayIcon, ShareIcon } from './pianoIcons'
-import { findPiece, isOwnPiece, loadLibrary, saveLibrary, setPieceFields, titleKey, upsertPiece, type LibraryPiece } from './pieces'
+import {
+  LIBRARY_REMOTE_EVENT,
+  findPiece,
+  isOwnPiece,
+  loadLibrary,
+  markDeleted,
+  saveLibrary,
+  setPieceFields,
+  titleKey,
+  upsertPiece,
+  type LibraryPiece,
+} from './pieces'
 import { ShareDialog, shareUrl, type EntryState, type ShareFields } from './ShareDialog'
 import { Keyboard } from '../shared/keyboard/Keyboard'
 import type { KeyHand } from '../shared/keyboard/keyboardCanvas'
@@ -245,6 +256,17 @@ export function PianoPage() {
   }, [audioState, enableAudio])
 
   useEffect(() => saveLibrary(library), [library])
+
+  // Der Abgleich mit dem Profil hat Stücke anderer Geräte übernommen: neu laden
+  useEffect(() => {
+    const reload = () => {
+      const pieces = loadLibrary()
+      libraryRef.current = pieces
+      setLibrary(pieces)
+    }
+    window.addEventListener(LIBRARY_REMOTE_EVENT, reload)
+    return () => window.removeEventListener(LIBRARY_REMOTE_EVENT, reload)
+  }, [])
 
   // Kurze Links rechnen im Hintergrund; bis dahin (und für einen veralteten Stand) gilt der rohe Link.
   useEffect(() => {
@@ -575,6 +597,7 @@ export function PianoPage() {
       const pieces = libraryRef.current.filter((p) => p.id !== piece.id)
       libraryRef.current = pieces
       setLibrary(pieces)
+      markDeleted(piece)
       flash(t.piano.removed(piece.title))
       return true
     },

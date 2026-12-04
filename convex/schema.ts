@@ -27,6 +27,32 @@ export const attemptFields = {
   hinted: v.optional(v.number()), // Schritte (Warten) bzw. Töne (Mitspielen), bei denen die Taste half
 }
 
+/**
+ * Stücke aus dem KI-Klavier (komponiert von einer KI oder über einen Link geöffnet), je Profil.
+ * Eigene MIDI-Dateien gehören nicht dazu: Die bleiben auf dem Gerät (pieceStore).
+ * `savedAt` kommt vom Gerät und bestimmt den Link; `updatedAt` ist die Fassung für den Abgleich
+ * (auch Modell oder Handle nachgetragen). Ein gelöschtes Stück bleibt als Grabstein mit `deletedAt`
+ * und ohne Noten stehen, damit es auf anderen Geräten ebenfalls verschwindet.
+ */
+export const pieceNote = v.object({
+  midi: v.number(),
+  beat: v.number(),
+  dur: v.number(),
+  velocity: v.number(),
+  hand: v.optional(v.union(v.literal('L'), v.literal('R'))),
+})
+export const pieceFields = {
+  pieceId: v.string(), // vom Gerät erzeugt (UUID)
+  title: v.string(),
+  bpm: v.number(),
+  notes: v.array(pieceNote),
+  model: v.optional(v.string()),
+  handle: v.optional(v.string()),
+  imported: v.optional(v.boolean()),
+  savedAt: v.number(),
+  updatedAt: v.number(),
+}
+
 /** Rechte eines KI-Zugangs: Fortschritt lesen, Stücke anlegen */
 export const AGENT_SCOPES = ['progress.read', 'pieces.write'] as const
 export type AgentScope = (typeof AGENT_SCOPES)[number]
@@ -100,6 +126,10 @@ export default defineSchema({
     dataId: v.id('_storage'),
     audioId: v.optional(v.id('_storage')),
   }).index('by_created', ['createdAt']),
+  pieces: defineTable({ profileId: v.id('profiles'), ...pieceFields, deletedAt: v.optional(v.number()) }).index(
+    'by_profile_piece',
+    ['profileId', 'pieceId'],
+  ),
   attempts: defineTable({ profileId: v.id('profiles'), ...attemptFields })
     .index('by_profile', ['profileId', 'at'])
     .index('by_profile_attempt', ['profileId', 'attemptId']),

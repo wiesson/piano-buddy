@@ -16,6 +16,7 @@ import type * as keys from "../keys.js";
 import type * as maintenance from "../maintenance.js";
 import type * as newsletter from "../newsletter.js";
 import type * as newsletterMail from "../newsletterMail.js";
+import type * as pieces from "../pieces.js";
 import type * as reports from "../reports.js";
 import type * as sync from "../sync.js";
 
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   maintenance: typeof maintenance;
   newsletter: typeof newsletter;
   newsletterMail: typeof newsletterMail;
+  pieces: typeof pieces;
   reports: typeof reports;
   sync: typeof sync;
 }>;

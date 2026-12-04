@@ -2,11 +2,21 @@ import { importMatch } from '@piano/core/music/hits'
 import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
 import type { NormalizedPiece, PieceNote } from './agentPiano'
 
-/** `imported`: kam über einen geteilten Link; sein X-Handle bleibt beim Weiterteilen stehen. */
-export type LibraryPiece = NormalizedPiece & { id: string; savedAt: number; imported?: boolean }
+/**
+ * `imported`: kam über einen geteilten Link; sein X-Handle bleibt beim Weiterteilen stehen.
+ * `updatedAt`: Modell oder Handle später geändert (für den Abgleich mit dem Profil, `savedAt` bleibt).
+ */
+export type LibraryPiece = NormalizedPiece & { id: string; savedAt: number; updatedAt?: number; imported?: boolean }
 
 const KEY = 'piano.library.v1'
-const MAX_PIECES = 60
+export const MAX_PIECES = 60
+/** Hier gelöschte Stücke, deren Löschen noch nicht im Profil angekommen ist: id → Zeitpunkt */
+const DELETED_KEY = 'piano.library.deleted.v1'
+/** Welche Fassung jedes Stücks das Profil schon hat, je Geräteschlüssel */
+const PUSHED_KEY = 'piano.library.pushed.v1'
+/** Die Liste hat sich hier geändert (hochladen) bzw. durch den Abgleich (neu laden) */
+export const LIBRARY_LOCAL_EVENT = 'piano-library-local'
+export const LIBRARY_REMOTE_EVENT = 'piano-library-remote'
 
 const PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 const m = (name: string) => (Number(name.slice(1)) + 1) * 12 + PC[name[0]]
@@ -126,7 +136,12 @@ export function builtInPiece(id: string): NormalizedPiece | undefined {
 
 /** Nur eigene Stücke dürfen in den Song des Monats: keine eingebauten, keine aus fremden Links. */
 export function isOwnPiece(piece: LibraryPiece): boolean {
-  return !piece.imported && !BUILT_IN.some((b) => b.id === piece.id)
+  return !piece.imported && !isBuiltIn(piece)
+}
+
+/** Eingebaute Stücke hat jedes Gerät selbst; sie gehen nicht ins Profil. */
+export function isBuiltIn(piece: { id: string }): boolean {
+  return BUILT_IN.some((b) => b.id === piece.id)
 }
 
 /** Eingebaute Stücke kommen je einmal dazu; wer eins gelöscht hat, bekommt es nicht zurück. */
@@ -170,6 +185,7 @@ function isLibraryPiece(p: unknown): p is LibraryPiece {
     x.title.trim() !== '' &&
     between(x.bpm, 20, 240) &&
     typeof x.savedAt === 'number' &&
+    (x.updatedAt === undefined || typeof x.updatedAt === 'number') &&
     Array.isArray(x.notes) &&
     x.notes.length > 0 &&
     x.notes.length <= MAX_NOTES &&
@@ -190,12 +206,62 @@ export function loadLibrary(): LibraryPiece[] {
   }
 }
 
-export function saveLibrary(pieces: LibraryPiece[]) {
+/** `from: 'remote'` schreibt den Stand des Abgleichs und sagt dem offenen Klavier, dass es neu laden soll. */
+export function saveLibrary(pieces: LibraryPiece[], from: 'local' | 'remote' = 'local') {
   try {
-    localStorage.setItem(KEY, JSON.stringify(pieces.slice(0, MAX_PIECES)))
+    const raw = JSON.stringify(pieces.slice(0, MAX_PIECES))
+    if (localStorage.getItem(KEY) === raw) return
+    localStorage.setItem(KEY, raw)
   } catch {
     // voller Speicher: die Liste gilt bis zum Neuladen
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(from === 'remote' ? LIBRARY_REMOTE_EVENT : LIBRARY_LOCAL_EVENT))
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw === null ? fallback : (JSON.parse(raw) as T)
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // ohne Speicher wird beim nächsten Mal eben noch einmal abgeglichen
+  }
+}
+
+/** Gelöschtes Stück für den Abgleich merken (eingebaute nicht, die kennt das Profil nie) */
+export function markDeleted(piece: LibraryPiece) {
+  if (isBuiltIn(piece)) return
+  writeJson(DELETED_KEY, { ...deletedPieces(), [piece.id]: Math.max(Date.now(), versionOfPiece(piece) + 1) })
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(LIBRARY_LOCAL_EVENT))
+}
+
+export function deletedPieces(): Record<string, number> {
+  return readJson<Record<string, number>>(DELETED_KEY, {})
+}
+
+export function clearDeleted(ids: string[]) {
+  const rest = { ...deletedPieces() }
+  for (const id of ids) delete rest[id]
+  writeJson(DELETED_KEY, rest)
+}
+
+const versionOfPiece = (p: LibraryPiece) => Math.max(p.savedAt, p.updatedAt ?? 0)
+
+/** Fassungen, die das Profil zu diesem Geräteschlüssel schon hat; ein neuer Schlüssel fängt leer an */
+export function pushedVersions(token: string): Record<string, number> {
+  const stored = readJson<{ token?: string; versions?: Record<string, number> }>(PUSHED_KEY, {})
+  return stored.token === token && stored.versions ? stored.versions : {}
+}
+
+export function setPushedVersions(token: string, versions: Record<string, number>) {
+  writeJson(PUSHED_KEY, { token, versions })
 }
 
 /** Gleicher Titel ersetzt das alte Stück; das neueste steht oben. */
@@ -225,7 +291,7 @@ export function upsertPiece(
 export function setPieceFields(pieces: LibraryPiece[], id: string, fields: { model?: string; handle?: string }): LibraryPiece[] {
   return pieces.map((p) => {
     if (p.id !== id) return p
-    const next = { ...p }
+    const next = { ...p, updatedAt: Math.max(Date.now(), versionOfPiece(p) + 1) }
     for (const key of ['model', 'handle'] as const) {
       if (!(key in fields)) continue
       const value = fields[key]
