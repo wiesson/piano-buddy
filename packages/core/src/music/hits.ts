@@ -1,4 +1,4 @@
-import { cleanField, decodePiece, encodePieceBytes, encodePieceRaw, parseHandle, type SharePiece } from './pianoShare'
+import { cleanField, cleanTitle, decodePiece, encodePieceBytes, encodePieceRaw, parseHandle, type SharePiece } from './pianoShare'
 
 /** Song des Monats: Monate zählen nach Berliner Zeit, wie Arne sie erlebt. */
 export const HITS_TIME_ZONE = 'Europe/Berlin'
@@ -89,13 +89,70 @@ export function notesKey(piece: Notes): string {
   return out
 }
 
+const titleKey = (title: string) => cleanTitle(title).toLocaleLowerCase('de')
+
+/** „Song“ → „Song (2)“, „Song (3)“ …: der erste Titel, den es noch nicht gibt. Schneidet nie mitten im Emoji. */
+export function freeTitle(library: { title: string }[], title: string): string {
+  const base = Array.from(title).slice(0, 50).join('')
+  for (let n = 2; ; n++) {
+    const next = cleanTitle(`${base} (${n})`)
+    if (!library.some((p) => titleKey(p.title) === titleKey(next))) return next
+  }
+}
+
 /**
- * Wer seinen eigenen Link öffnet, soll sein Stück behalten: Gibt es schon ein nicht importiertes
- * mit denselben Noten, gilt dieses, und der Link ersetzt nichts.
+ * Was ein geöffneter Link in der Stückliste wird. Gibt es dieselben Noten schon (eigenes Stück zuerst,
+ * sonst ein früher geöffneter Link), bleibt es dabei: Wer seinen eigenen Link öffnet, behält sein
+ * Stück, und derselbe Link zweimal macht keine Kopie. Sonst kommt es dazu, bei gleichem Titel mit Nummer.
  */
-export function ownTwin<T extends Notes & { imported?: boolean }>(library: T[], incoming: Notes): T | undefined {
+export function importMatch<T extends Notes & { title: string; imported?: boolean }>(
+  library: T[],
+  incoming: Notes & { title: string },
+): { reuse: T } | { title: string } {
   const key = notesKey(incoming)
-  return library.find((p) => !p.imported && notesKey(p) === key)
+  const same = library.filter((p) => notesKey(p) === key)
+  const reuse = same.find((p) => !p.imported) ?? same[0]
+  if (reuse) return { reuse }
+  const taken = library.some((p) => titleKey(p.title) === titleKey(incoming.title))
+  return { title: taken ? freeTitle(library, incoming.title) : incoming.title }
+}
+
+/** Gültige Anfragen ans Tor sind wenige KB (ein Stück mit allen Noten ~17 KB). */
+export const MAX_BODY = 64 * 1024
+
+/**
+ * Liest den Body einer Anfrage ans Tor: höchstens `max` Bytes, nur ein JSON-Objekt. Abgebrochene
+ * Streams und kaputte Kodierung ergeben `undefined` (400), nie einen Absturz.
+ */
+export async function readJsonObject(request: Request, max = MAX_BODY): Promise<Record<string, unknown> | 'too large' | undefined> {
+  try {
+    const declared = Number(request.headers.get('Content-Length') ?? '0')
+    if (declared > max) return 'too large'
+    if (!request.body) return undefined
+    const reader = request.body.getReader()
+    const chunks: Uint8Array[] = []
+    let size = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > max) {
+        await reader.cancel().catch(() => {})
+        return 'too large'
+      }
+      chunks.push(value)
+    }
+    const bytes = new Uint8Array(size)
+    let at = 0
+    for (const c of chunks) {
+      bytes.set(c, at)
+      at += c.byteLength
+    }
+    const body: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export type PreparedShare = {

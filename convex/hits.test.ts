@@ -220,4 +220,15 @@ describe('Song des Monats', () => {
     expect(await t.mutation(api.hits.vote, { ...author, entry: entry.entry })).toEqual({ ok: false, reason: 'own' })
     expect((await t.query(api.hits.board, { month: '2026-12' }))[0].votes).toBe(0)
   })
+
+  it('behält beim erneuten Teilen den Handle des Eintrags; ohne Handle kommt einer dazu', async () => {
+    const t = setup()
+    const g = await gate('a')
+    await t.mutation(api.hits.submit, { ...g, piece: await prep(tune('Ohne', 0, { model: 'Claude' })) })
+    await t.mutation(api.hits.submit, { ...g, piece: await prep(tune('Mit', 0, { handle: 'wiesson' })) })
+    expect((await t.query(api.hits.board, { month: '2026-12' }))[0]).toMatchObject({ title: 'Mit', model: 'Claude', handle: 'wiesson' })
+    await t.mutation(api.hits.submit, { ...g, piece: await prep(tune('Ohne Handle')) })
+    await t.mutation(api.hits.submit, { ...g, piece: await prep(tune('Anderer', 0, { handle: 'fremd' })) })
+    expect((await t.query(api.hits.board, { month: '2026-12' }))[0]).toMatchObject({ title: 'Anderer', handle: 'wiesson' })
+  })
 })

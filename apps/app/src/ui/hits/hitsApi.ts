@@ -12,19 +12,24 @@ export const hitsAvailable = () =>
 const JOIN_KEY = 'piano.hits.join'
 
 /** Schalter „Beim Song des Monats mitmachen“: an, bis die Person ihn ausschaltet. Gilt auch für Agenten. */
+// Ohne localStorage (privater Modus, gesperrt) gilt der Schalter bis zum Neuladen
+let joinMemory: boolean | undefined
+
 export function readJoin(): boolean {
+  if (joinMemory !== undefined) return joinMemory
   try {
     return localStorage.getItem(JOIN_KEY) !== '0'
   } catch {
-    return true
+    return joinMemory ?? true
   }
 }
 
 export function writeJoin(on: boolean) {
+  joinMemory = on
   try {
     localStorage.setItem(JOIN_KEY, on ? '1' : '0')
   } catch {
-    // privater Modus: gilt bis zum Neuladen
+    // bleibt in joinMemory
   }
 }
 

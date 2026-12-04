@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentEntry, ipNetwork, monthKey, ownTwin, prepareShare } from './hits'
+import { MAX_BODY, agentEntry, freeTitle, importMatch, ipNetwork, monthKey, prepareShare, readJsonObject } from './hits'
 import { decodePiece, encodePiece, encodePieceBytes, encodePieceRaw, type SharePiece } from './pianoShare'
 
 const piece: SharePiece = {
@@ -59,21 +59,36 @@ describe('Stück für den Server vorbereiten', () => {
   })
 })
 
-describe('Eigenen Link im selben Browser öffnen', () => {
+describe('Link öffnen', () => {
   // Eigene Stücke tragen Werte, die der Link rundet; zurück kommen sie gerundet und mit Handle
   const mine = { title: 'Seegang', bpm: 72, notes: [{ midi: 57, beat: 0, dur: 1.333333, velocity: 71, hand: 'L' as const }, { midi: 64, beat: 1.0001, dur: 0.5, velocity: 90 }] }
+  const other = { title: 'Seegang', bpm: 90, notes: [{ midi: 60, beat: 0, dur: 1, velocity: 80 }] }
+  const viaLink = async (p: SharePiece) => ({ ...(await decodePiece(encodePieceRaw(p))), imported: true })
 
-  it('behält das eigene Stück, wenn der Link dieselben Noten bringt', async () => {
-    const back = await decodePiece(encodePieceRaw({ ...mine, title: 'Seegang (neu)', model: 'Claude', handle: 'wiesson' }))
-    const library = [{ ...mine, id: 'a' }, { title: 'Anderes', bpm: 90, notes: [{ midi: 60, beat: 0, dur: 1, velocity: 80 }], id: 'b' }]
-    expect(ownTwin(library, back)?.id).toBe('a')
+  it('behält das eigene Stück, wenn der eigene Link dieselben Noten bringt', async () => {
+    const back = await viaLink({ ...mine, title: 'Seegang (neu)', model: 'Claude', handle: 'wiesson' })
+    const library = [{ ...mine, id: 'a' }, { ...other, title: 'Anderes', id: 'b' }]
+    expect(importMatch(library, back)).toEqual({ reuse: library[0] })
   })
 
-  it('greift nicht bei importierten Stücken oder anderen Noten', async () => {
-    const back = await decodePiece(encodePieceRaw(mine))
-    expect(ownTwin([{ ...mine, imported: true }], back)).toBeUndefined()
-    expect(ownTwin([{ ...mine, bpm: 73 }], back)).toBeUndefined()
-    expect(ownTwin([{ ...mine, notes: mine.notes.map((n) => ({ ...n, midi: n.midi + 1 })) }], back)).toBeUndefined()
+  it('macht aus demselben Link beim zweiten Öffnen keine Kopie', async () => {
+    const link = await viaLink(other)
+    const first = importMatch([{ ...mine, id: 'a' }], link)
+    expect(first).toEqual({ title: 'Seegang (2)' })
+    const library = [{ ...link, title: 'Seegang (2)', id: 'b' }, { ...mine, id: 'a' }]
+    expect(importMatch(library, link)).toEqual({ reuse: library[0] })
+  })
+
+  it('ersetzt bei gleichem Titel nichts, sondern zählt weiter', async () => {
+    const link = await viaLink(other)
+    const library = [{ ...mine, id: 'a' }, { ...mine, title: 'Seegang (2)', bpm: 60, id: 'b' }]
+    expect(importMatch(library, link)).toEqual({ title: 'Seegang (3)' })
+    expect(importMatch([{ ...mine, title: 'Anders', id: 'a' }], link)).toEqual({ title: 'Seegang' })
+  })
+
+  it('schneidet lange Titel nie mitten im Emoji', () => {
+    const title = 'a'.repeat(49) + '🎹🎹'
+    expect(freeTitle([], title)).toBe('a'.repeat(49) + '🎹 (2)')
   })
 })
 
@@ -109,5 +124,38 @@ describe('Agent reicht ein', () => {
     expect(agentEntry(true, '＠wiesson')).toEqual({ ok: true, handle: 'wiesson' })
     expect(agentEntry(true, 'Arne Wiese')).toEqual({ ok: false, reason: 'handle' })
     expect(agentEntry(true, 42)).toEqual({ ok: false, reason: 'handle' })
+  })
+})
+
+describe('Body ans Tor', () => {
+  const post = (body: BodyInit | null, headers: Record<string, string> = {}) =>
+    new Request('https://pianobuddy.fyi/app/api/vote', { method: 'POST', body, headers, ...(body instanceof ReadableStream ? { duplex: 'half' } : {}) } as RequestInit)
+
+  it('liest ein JSON-Objekt', async () => {
+    expect(await readJsonObject(post('{"device":"x"}'))).toEqual({ device: 'x' })
+  })
+
+  it('lehnt alles andere ab, statt abzustürzen', async () => {
+    for (const body of ['null', '[1]', '"x"', '42', '{', '']) expect(await readJsonObject(post(body)), body).toBeUndefined()
+    expect(await readJsonObject(post(new Uint8Array([0x7b, 0xff, 0x7d])))).toBeUndefined()
+    const broken = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"device":'))
+        c.error(new Error('abgebrochen'))
+      },
+    })
+    expect(await readJsonObject(post(broken))).toBeUndefined()
+  })
+
+  it('liest zu Großes gar nicht erst', async () => {
+    expect(await readJsonObject(post('{}', { 'Content-Length': String(MAX_BODY + 1) }))).toBe('too large')
+    const big = `{"code":"${'a'.repeat(MAX_BODY)}"}`
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(big))
+        c.close()
+      },
+    })
+    expect(await readJsonObject(post(stream))).toBe('too large')
   })
 })

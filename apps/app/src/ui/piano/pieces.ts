@@ -1,4 +1,4 @@
-import { notesKey, ownTwin } from '@piano/core/music/hits'
+import { importMatch } from '@piano/core/music/hits'
 import { MAX_BEAT, MAX_DUR, MAX_NOTES, cleanTitle } from '@piano/core/music/pianoShare'
 import type { NormalizedPiece, PieceNote } from './agentPiano'
 
@@ -198,28 +198,20 @@ export function saveLibrary(pieces: LibraryPiece[]) {
   }
 }
 
-function freeTitle(pieces: LibraryPiece[], title: string): string {
-  for (let n = 2; ; n++) {
-    const next = cleanTitle(`${title.slice(0, 50)} (${n})`)
-    if (!pieces.some((p) => titleKey(p.title) === titleKey(next))) return next
-  }
-}
-
 /** Gleicher Titel ersetzt das alte Stück; das neueste steht oben. */
 // Ohne neues Modell bleibt das eigene bisherige stehen: Ein Agent, der ein Stück überarbeitet, nennt es nicht immer neu.
 export function upsertPiece(
   pieces: LibraryPiece[],
   piece: NormalizedPiece & { imported?: boolean },
 ): { pieces: LibraryPiece[]; saved: LibraryPiece } {
-  // Der eigene Link im selben Browser: Das eigene Stück bleibt eigen (und damit einreichbar)
-  const own = piece.imported ? ownTwin(pieces, piece) : undefined
-  if (own) return { pieces, saved: own }
-  let existing = pieces.find((p) => titleKey(p.title) === titleKey(piece.title))
-  // Ein Link ersetzt nur dasselbe Stück; andere Noten unter gleichem Titel kommen daneben, mit Nummer
-  if (piece.imported && existing && notesKey(existing) !== notesKey(piece)) {
-    piece = { ...piece, title: freeTitle(pieces, piece.title) }
-    existing = undefined
+  // Ein geöffneter Link: dieselben Noten bleiben, wie sie sind (das eigene Stück bleibt eigen und einreichbar);
+  // andere Noten unter gleichem Titel kommen mit Nummer dazu, statt etwas zu ersetzen
+  if (piece.imported) {
+    const match = importMatch(pieces, piece)
+    if ('reuse' in match) return { pieces, saved: match.reuse }
+    piece = { ...piece, title: match.title }
   }
+  const existing = pieces.find((p) => titleKey(p.title) === titleKey(piece.title))
   const model = piece.imported || existing?.imported ? piece.model : (piece.model ?? existing?.model)
   // savedAt steigt immer: Zwei Fassungen in derselben Millisekunde bekämen sonst denselben Link aus dem Speicher
   const savedAt = Math.max(Date.now(), (existing?.savedAt ?? 0) + 1)

@@ -171,8 +171,10 @@ export const submit = mutation({
           shortId: stored.shortId,
           title: stored.title,
           seconds: stored.seconds,
-          model: stored.model,
-          handle: stored.handle,
+          // Fehlt das Modell in der neuen Fassung, bleibt das alte stehen
+          model: stored.model ?? twin.model,
+          // Wem der Eintrag zugeschrieben ist, ändert sich nicht mehr: Die Stimmen gelten diesem Handle
+          handle: twin.handle ?? stored.handle,
         })
       }
       return { ok: true as const, id, month, already: true }
