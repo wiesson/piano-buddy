@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useConvex, useQuery } from 'convex/react'
 import { Button } from '@ui-sdk/react/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { t } from '@piano/core/i18n'
 import { monthKey } from '@piano/core/music/hits'
@@ -34,6 +35,14 @@ function StopIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -91,18 +100,26 @@ function EntryRow({
       <Button className="piano-icon-btn" aria-label={playing ? t.hits.stop(entry.title) : t.hits.play(entry.title)} onClick={onPlay}>
         {playing ? <StopIcon /> : <PlayIcon />}
       </Button>
-      <Button
-        className={`hits-vote${voted ? ' is-voted' : ''}`}
-        aria-label={voted ? t.hits.votedLabel(entry.title) : t.hits.voteLabel(entry.title)}
-        aria-pressed={voted}
-        disabled={!open}
-        onClick={() => {
-          if (!voted) onVote()
-        }}
-      >
-        <span aria-hidden="true">+1</span>
-        <span className="hits-count">{entry.votes}</span>
-      </Button>
+      {/* +1 links (Aktion), Zahl rechts (alle +1 bisher). Gegeben: Häkchen statt +1. Tooltip erklärt beides. */}
+      <Tooltip delay={300} closeOnPress={false}>
+        <TooltipTrigger
+          className={`hits-vote${voted ? ' is-voted' : ''}`}
+          aria-label={voted ? t.hits.votedLabel(entry.title) : t.hits.voteLabel(entry.title)}
+          aria-pressed={voted}
+          disabled={!open}
+          onClick={() => {
+            if (!voted) onVote()
+          }}
+        >
+          <span className="hits-vote-mark" aria-hidden="true">
+            {voted ? <CheckIcon /> : '+1'}
+          </span>
+          <span className="hits-count">{entry.votes}</span>
+        </TooltipTrigger>
+        <TooltipContent className="hits-tip" side="top" sideOffset={6}>
+          {!open ? t.hits.closedHint(entry.votes) : voted ? t.hits.votedHint(entry.votes) : t.hits.voteHint(entry.votes)}
+        </TooltipContent>
+      </Tooltip>
     </li>
   )
 }
