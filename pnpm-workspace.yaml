@@ -3,37 +3,26 @@ packages:
   - packages/*
 
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
-  vite-plus: 1.9.0
-  # Vite+ 1.9.0 bringt diese Vitest-Linie mit (Storybook-Browsertests brauchen genau sie)
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
+  # Vite+ 1.11.1 bringt diese Vitest-Linie mit (Storybook-Browsertests brauchen genau sie)
   vitest: 5.1.2
   react: ^19.3.1
   react-dom: ^19.3.1
-  '@types/react': ^19.3.3
+  '@types/react': ^19.3.4
   '@types/react-dom': ^19.3.0
-  '@types/node': ^26.6.11
+  '@types/node': ^26.6.12
   '@vitejs/plugin-react': ^6.3.1
-  '@tanstack/react-router': ^1.170.46
-  '@tanstack/router-plugin': ^1.170.0
-  '@ui-sdk/core': 0.1.0-beta.24
-  '@ui-sdk/react': 0.1.0-beta.24
-  typescript: ^7.0.2
-  wrangler: ^4.171.0
+  '@tanstack/react-router': ^1.171.0
+  '@tanstack/router-plugin': ^1.170.1
+  '@ui-sdk/core': 0.1.0-beta.26
+  '@ui-sdk/react': 0.1.0-beta.26
+  typescript: ^7.1.2
+  wrangler: ^4.176.1
 
 allowBuilds:
   esbuild: true
   workerd: false
 
 minimumReleaseAgeExclude:
-  - '@cloudflare/workers-utils@0.61.0'
-  - '@storybook/addon-a11y@11.0.2'
-  - '@storybook/addon-docs@11.0.2'
-  - '@storybook/addon-mcp@11.0.2'
-  - '@storybook/builder-vite@11.0.2'
-  - '@storybook/react-vite@11.0.2'
-  - '@storybook/react@11.0.2'
-  - '@tanstack/oracles@0.0.1'
   - convex-test@0.0.76
-  - miniflare@5.20261201.0-beta
-  - storybook@11.0.2
-  - wrangler@4.171.0

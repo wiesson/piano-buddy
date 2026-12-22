@@ -11,27 +11,27 @@
     "build-storybook": "storybook build -o storybook-static"
   },
   "dependencies": {
-    "@ui-sdk/core": "catalog:",
-    "@ui-sdk/react": "catalog:",
-    "geist": "^1.9.2",
-    "react": "catalog:",
-    "react-dom": "catalog:",
     "@piano/core": "workspace:*",
     "@tanstack/react-router": "catalog:",
-    "vexflow": "5.11.0"
+    "@ui-sdk/core": "catalog:",
+    "@ui-sdk/react": "catalog:",
+    "geist": "^1.10.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "vexflow": "5.12.0"
   },
   "devDependencies": {
+    "@storybook/addon-a11y": "11.0.7",
+    "@storybook/addon-docs": "11.0.7",
+    "@storybook/addon-mcp": "11.0.7",
+    "@storybook/react-vite": "11.0.7",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "storybook": "11.0.7",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
-    "@storybook/react-vite": "11.0.2",
-    "@storybook/addon-docs": "11.0.2",
-    "@storybook/addon-a11y": "11.0.2",
-    "@storybook/addon-mcp": "11.0.2",
-    "storybook": "11.0.2",
-    "@vitejs/plugin-react": "catalog:"
+    "vite-plus": "catalog:"
   }
 }

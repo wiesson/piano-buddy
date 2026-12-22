@@ -16,7 +16,7 @@
     "@piano/core": "workspace:*",
     "@piano/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
-    "convex": "^1.51.1",
+    "convex": "^1.52.0",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
     "react": "catalog:",
